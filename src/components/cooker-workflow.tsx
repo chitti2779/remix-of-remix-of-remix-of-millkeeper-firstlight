@@ -2014,22 +2014,19 @@ export function CookerWorkflow({
     const sourceVariety = String(unloadMetadata.variety || "")
       .trim()
       .toLowerCase();
-    const destinationProcesses = allocations
-      .map(
-        (allocation) =>
-          destinations.find((item: any) => String(item.id) === allocation.destination_silo_id)
-            ?.loading_process,
-      )
-      .filter(Boolean)
-      .map((value: string) => value.trim().toLowerCase());
-    const destinationVarieties = allocations
-      .map(
-        (allocation) =>
-          destinations.find((item: any) => String(item.id) === allocation.destination_silo_id)
-            ?.loading_variety,
-      )
-      .filter(Boolean)
-      .map((value: string) => value.trim().toLowerCase());
+    // An emptied place holds nothing, whatever its last load left written on it.
+    const contents = allocations.map((allocation) =>
+      destinationContents(
+        destinations.find((item: any) => String(item.id) === allocation.destination_silo_id),
+        unloadDestinationActivities[allocation.destination_silo_id]?.metadata,
+      ),
+    );
+    const destinationProcesses = contents
+      .map((held) => held.process.trim().toLowerCase())
+      .filter(Boolean);
+    const destinationVarieties = contents
+      .map((held) => held.variety.trim().toLowerCase())
+      .filter(Boolean);
     return (
       (destinationProcesses.length === 0 ||
         !sourceProcess ||
@@ -4823,7 +4820,6 @@ export function CookerWorkflow({
                                     )
                                       return;
                                     setUnloadMetadataConfirmed(true);
-                                    return;
                                   }
                                   void startUnloadChecked();
                                 }}

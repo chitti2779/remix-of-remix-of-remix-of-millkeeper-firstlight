@@ -50,6 +50,13 @@
       "when": 1798131921780,
       "tag": "0006_mill_schema_final_and_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798135781386,
+      "tag": "0007_fix_audit_roles_lookup",
+      "breakpoints": true
     }
   ]
 }
