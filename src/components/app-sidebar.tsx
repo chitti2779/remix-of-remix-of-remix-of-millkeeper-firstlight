@@ -1,7 +1,5 @@
-import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { ManageAccountButton, SignOutButton } from "@lovable.dev/lovable-auth-js";
-import { toast } from "sonner";
-import { lovable } from "@/integrations/lovable-client";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { supabase } from "@/lib/db";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard,
@@ -118,7 +116,7 @@ export function AppSidebar({
   roles: AppRole[];
   allowedTabs: AppTabPath[];
 }) {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed";
@@ -129,14 +127,14 @@ export function AppSidebar({
   const pending = usePendingCounts();
   const pendingTotal = showPending ? (pending.data?.total ?? 0) : 0;
 
-  const router = useRouter();
-  const { data: session } = lovable.auth.useSession();
-  const signedInAs = session?.user.name || session?.user.email || "";
+  const navigate = useNavigate();
 
-  function afterSignOut() {
+  async function signOut() {
     localStorage.removeItem("mill.activeRole");
+    await queryClient.cancelQueries();
     queryClient.clear();
-    void router.invalidate();
+    await supabase.auth.signOut();
+    await navigate({ to: "/auth", replace: true });
   }
 
   return (
@@ -221,37 +219,11 @@ export function AppSidebar({
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
-          {signedInAs ? (
-            <SidebarMenuItem>
-              <div className="truncate px-2 py-1 text-xs text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden">
-                {signedInAs}
-              </div>
-            </SidebarMenuItem>
-          ) : null}
           <SidebarMenuItem>
-            <ManageAccountButton
-              client={lovable.auth}
-              locale={language}
-              onError={(error) => toast.error(error.message)}
-            >
-              <SidebarMenuButton>
-                <UserCog className="h-4 w-4" />
-                <span>{t("Manage account")}</span>
-              </SidebarMenuButton>
-            </ManageAccountButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SignOutButton
-              client={lovable.auth}
-              callbackURL="/"
-              onSignedOut={afterSignOut}
-              onError={(error) => toast.error(error.message)}
-            >
-              <SidebarMenuButton>
-                <LogOut className="h-4 w-4" />
-                <span>{t("Sign out")}</span>
-              </SidebarMenuButton>
-            </SignOutButton>
+            <SidebarMenuButton onClick={signOut}>
+              <LogOut className="h-4 w-4" />
+              <span>{t("Sign out")}</span>
+            </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

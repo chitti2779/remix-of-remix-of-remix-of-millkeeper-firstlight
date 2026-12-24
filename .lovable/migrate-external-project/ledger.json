@@ -1,0 +1,103 @@
+{
+  "source": "github: testsnacklery123/remix-of-mill-control (a Lovable project); sign-in taken from Varalaxmivaralaxmi979/3-mill-control-room",
+  "items": [
+    {
+      "capability": "code",
+      "source": "TanStack Start app (React 19), 40 signed-in screens, 30 test files",
+      "outcome": "All screens, components and tests copied; sign-in files replaced with the username + password version. Build OK and all 250 tests pass.",
+      "status": "in_progress",
+      "next_action": "Signed-in screens not opened here: no account exists yet."
+    },
+    {
+      "capability": "schema",
+      "source": "SQL under .lovable/migrate-external-project/sql, .lovable/security and drizzle/migrations in the repository",
+      "outcome": "Applied to this project's Lovable Cloud database from the repository SQL (applied/ plus sql/01a_schema.sql), with profiles and user_roles linked to the accounts.",
+      "status": "in_progress",
+      "next_action": "Workflows not exercised with data: the database is empty."
+    },
+    {
+      "capability": "records",
+      "source": "source project's Lovable Cloud database (no export in repository)",
+      "outcome": "Repository holds no records; this project starts empty",
+      "status": "pending",
+      "next_action": "User supplies CSV/JSON exports of the application tables"
+    },
+    {
+      "capability": "auth identities",
+      "source": "Lovable Auth hosted sign-in in the source repository",
+      "outcome": "Replaced, at the user's request, with username + password accounts created by the Owner (first Owner created once on the sign-in page). No accounts carried over.",
+      "status": "in_progress",
+      "next_action": "User creates the Owner account on first visit."
+    },
+    {
+      "capability": "authorization",
+      "source": "user_roles, user_tab_permissions, is_owner/has_role/is_staff",
+      "outcome": "Roles, tab access and staff-only rules applied unchanged.",
+      "status": "in_progress",
+      "next_action": "Check with a real second account."
+    },
+    {
+      "capability": "uploaded file bytes",
+      "source": "private storage buckets godown-photos, payment-proofs",
+      "outcome": "Private buckets godown-photos and payment-proofs created with staff-only rules; no files in the repository.",
+      "status": "pending",
+      "next_action": "User supplies files if history must be kept."
+    },
+    {
+      "capability": "external providers",
+      "source": "Web Push (own Web Crypto implementation, VAPID_KEY_SEED)",
+      "outcome": "Web Push code carried over; new VAPID_KEY_SEED generated, so devices enable alarm notifications again here.",
+      "status": "in_progress",
+      "next_action": "Confirm on a real browser after publishing."
+    },
+    {
+      "capability": "public endpoints",
+      "source": "/api/public/push/send, /api/public/push/check-alarms",
+      "outcome": "Push endpoints carried over; not called here yet.",
+      "status": "in_progress",
+      "next_action": "Confirm after the first alarm."
+    },
+    {
+      "capability": "callbacks",
+      "source": "none",
+      "outcome": "n/a",
+      "status": "verified",
+      "next_action": ""
+    },
+    {
+      "capability": "webhooks",
+      "source": "none",
+      "outcome": "n/a",
+      "status": "verified",
+      "next_action": ""
+    },
+    {
+      "capability": "schedules",
+      "source": "every-minute alarm check on /api/public/push/check-alarms (was not switched on in the source project either)",
+      "outcome": "Not created",
+      "status": "pending",
+      "next_action": "User confirms the every-minute alarm check"
+    },
+    {
+      "capability": "secrets",
+      "source": "VAPID_KEY_SEED, PUSH_CRON_SECRET (optional)",
+      "outcome": "VAPID_KEY_SEED generated. PUSH_CRON_SECRET not set, so /api/public/push/send refuses every caller.",
+      "status": "verified",
+      "next_action": ""
+    },
+    {
+      "capability": "cutover",
+      "source": "source Lovable projects",
+      "outcome": "They keep running on their own databases",
+      "status": "pending",
+      "next_action": "User decision"
+    },
+    {
+      "capability": "verification",
+      "source": "",
+      "outcome": "Build OK, 250 tests pass, / leads to the first-time Owner form on the sign-in page. Creating the Owner, signing in and the signed-in screens were not exercised: the first account is the user's to create.",
+      "status": "in_progress",
+      "next_action": "User creates the Owner account, then walks through the screens."
+    }
+  ]
+}
