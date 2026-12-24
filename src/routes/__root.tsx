@@ -8,10 +8,37 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { AuthSessionProvider } from "@lovable.dev/lovable-auth-js";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { Toaster } from "@/components/ui/sonner";
+import { LanguageProvider } from "@/lib/language";
+import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable-client";
+import { loadSession } from "@/integrations/auth/session";
+
+const APP_NAME = "Rice Mill Operations";
+const APP_DESCRIPTION =
+  "Run a rice mill end to end: paddy intake, drying and cooking, milling, stock, sales and accounts.";
+
+// Screens that show silo, dryer and cooker status; refreshed when any storage place changes.
+const STORAGE_QUERY_KEYS = [
+  ["storage-places"],
+  ["storage-paddy-silos"],
+  ["storage-paddy-silos-issue"],
+  ["storage-dryers"],
+  ["storage-cookers"],
+  ["issue-dryer-silos"],
+  ["issue-dryer-dryers"],
+  ["cooker-storage-places"],
+  ["cooker-source-paddy-silos"],
+  ["storage-places-mill"],
+  ["silos-storage-places"],
+  ["paddy-silos-for-issue-dryer"],
+  ["dryers-for-issue"],
+];
 
 function NotFoundComponent() {
   return (
@@ -74,6 +101,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  headers: () => ({ "Cache-Control": "private, no-store" }),
+  beforeLoad: async () => ({ session: await loadSession() }),
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
@@ -81,16 +110,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { title: APP_NAME },
+      { name: "description", content: APP_DESCRIPTION },
+      { property: "og:title", content: APP_NAME },
+      { property: "og:description", content: APP_DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap",
+      },
       {
         rel: "stylesheet",
         href: appCss,
@@ -106,7 +139,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -120,11 +153,74 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+
+  // Scrolling over a focused number field would change the typed number; let go of the field so the page scrolls instead.
+  useEffect(() => {
+    const onWheel = () => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement && el.type === "number") el.blur();
+    };
+    document.addEventListener("wheel", onWheel, { passive: true, capture: true });
+    return () => document.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
+
+  const session = Route.useRouteContext().session;
+  const { data: liveSession } = lovable.auth.useSession();
+  const userId = liveSession?.user.id ?? null;
+
+  // Sign-in and sign-out change what every screen may show.
+  const previousUserId = useRef(userId);
+  useEffect(() => {
+    if (previousUserId.current === userId) return;
+    previousUserId.current = userId;
+    void router.invalidate();
+    if (userId) void queryClient.invalidateQueries();
+  }, [queryClient, router, userId]);
+
+  // Live silo, dryer and cooker status for signed-in staff.
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        for (const queryKey of STORAGE_QUERY_KEYS) {
+          void queryClient.invalidateQueries({ queryKey, refetchType: "all" });
+        }
+      }, 250);
+    };
+    const stop = () => {
+      if (channel) void supabase.removeChannel(channel);
+      channel = null;
+    };
+    const start = () => {
+      if (channel) return;
+      channel = supabase
+        .channel(`storage-places-activity-${Math.random().toString(36).slice(2)}`)
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "storage_places" },
+          refresh,
+        )
+        .subscribe();
+    };
+    if (userId) start();
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [queryClient, userId]);
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <LanguageProvider>
+        <AuthSessionProvider client={lovable.auth} session={session}>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </AuthSessionProvider>
+        <Toaster richColors position="top-right" />
+      </LanguageProvider>
     </QueryClientProvider>
   );
 }
