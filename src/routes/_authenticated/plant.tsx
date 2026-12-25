@@ -91,6 +91,8 @@ export const Route = createFileRoute("/_authenticated/plant")({
 
 // Global state store for dryer flip states that survives component remounts
 const dryerFlipStateStore = new Map<string, boolean>();
+// Same for the Unload cards, which are re-created whenever the Plant screen refreshes.
+const unloadDryerFlipStateStore = new Map<string, boolean>();
 
 function normalizeIssueName(value: any) {
   const raw = ((value || "Input Batch") as string).trim().replace(/\s+/g, " ");
@@ -1632,7 +1634,11 @@ function PlantPage() {
   // Component for Plant Batch flip card in Unload workflow
   // Enhanced to display same information as DryerFlipCard
   function UnloadDryerFlipCard({ dryer }: { dryer: any }) {
-    const [flipped, setFlipped] = useState(false);
+    const dryerId = String(dryer.id);
+    const [flipped, setFlipped] = useState(() => unloadDryerFlipStateStore.get(dryerId) ?? false);
+    useEffect(() => {
+      unloadDryerFlipStateStore.set(dryerId, flipped);
+    }, [flipped, dryerId]);
     const [lastFlipTime, setLastFlipTime] = useState(0);
     const [now, setNow] = useState(Date.now());
 
@@ -3543,6 +3549,7 @@ function PlantPage() {
     onSuccess: (_, { sessionId, driedBatchId }) => {
       toast.success(t("Analysis saved"));
       closeDryAnalysisDialog();
+      closeUnloadSiloAnalysisDialog();
       qc.invalidateQueries({ queryKey: ["analysis-records"], refetchType: "all" });
       qc.invalidateQueries({ queryKey: ["dried-plant-batches"], refetchType: "all" });
       qc.invalidateQueries({ queryKey: ["dried-batch-sources"], refetchType: "all" });

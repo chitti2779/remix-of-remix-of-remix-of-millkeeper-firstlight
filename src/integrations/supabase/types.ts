@@ -5128,10 +5128,6 @@ export type Database = {
         Args: { p_intake_id: string; p_reason?: string }
         Returns: undefined
       }
-      cancel_pending_issue_to_dryer: {
-        Args: { p_drying_session_id: string }
-        Returns: Json
-      }
       cancel_unload_batch: {
         Args: { p_active_batch_id: string }
         Returns: boolean
