@@ -5055,6 +5055,10 @@ export type Database = {
         Returns: boolean
       }
       batch_history: { Args: { p_batch_id: string }; Returns: Json }
+      batch_history_stage_node: {
+        Args: { p_batch_id: string; p_depth: number }
+        Returns: Record<string, unknown>
+      }
       batch_history_stages: {
         Args: { p_batch_id: string; p_depth?: number }
         Returns: Json[]
@@ -5062,6 +5066,14 @@ export type Database = {
       batch_lineage_ids: {
         Args: { p_batch_id: string; p_depth?: number }
         Returns: string[]
+      }
+      batch_lineage_node: {
+        Args: { p_batch_id: string }
+        Returns: Record<string, unknown>
+      }
+      batch_process_node: {
+        Args: { p_batch_id: string }
+        Returns: Record<string, unknown>
       }
       batch_process_seconds: {
         Args: { p_batch_id: string; p_depth?: number }
