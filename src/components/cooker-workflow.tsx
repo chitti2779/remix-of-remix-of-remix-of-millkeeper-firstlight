@@ -1342,6 +1342,7 @@ export function CookerWorkflow({
   const [isCompletingUnload, setIsCompletingUnload] = useState(false);
   const [isCancellingUnload, setIsCancellingUnload] = useState(false);
   const [isCompletingIssue, setIsCompletingIssue] = useState(false);
+  const [isCancellingIssue, setIsCancellingIssue] = useState(false);
   const [isStartingCooking, setIsStartingCooking] = useState(false);
   const [analysisBatch, setAnalysisBatch] = useState<any>(null);
   const [isSavingAnalysis, setIsSavingAnalysis] = useState(false);
@@ -2303,6 +2304,23 @@ export function CookerWorkflow({
       toast.error(error?.message || w("Failed to complete Cooker transfer"));
     } finally {
       setIsCompletingIssue(false);
+    }
+  };
+
+  // Nothing has moved until Transfer Complete, so a waiting issue can simply be called off.
+  const cancelIssueHolding = async (holdingEntryId: string) => {
+    setIsCancellingIssue(true);
+    try {
+      const { error } = await supabase.rpc("cancel_issue_holding", {
+        p_holding_entry_id: holdingEntryId,
+      });
+      if (error) throw error;
+      toast.success(w("Cooker issue cancelled"));
+      refresh();
+    } catch (error: any) {
+      toast.error(error?.message || w("Failed to cancel Cooker issue"));
+    } finally {
+      setIsCancellingIssue(false);
     }
   };
 
@@ -3541,14 +3559,24 @@ export function CookerWorkflow({
                                 ]}
                               />
                             </div>
-                            <Button
-                              type="button"
-                              className="mt-3 w-full bg-green-600 hover:bg-green-700 thumb-bar"
-                              disabled={isCompletingIssue}
-                              onClick={() => void completeCleanCookerTransfer(entry.id)}
-                            >
-                              {isCompletingIssue ? "Completing…" : "TRANSFER COMPLETE"}
-                            </Button>
+                            <div className="mt-3 flex gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isCancellingIssue || isCompletingIssue}
+                                onClick={() => void cancelIssueHolding(entry.id)}
+                              >
+                                {isCancellingIssue ? "Cancelling…" : "Cancel"}
+                              </Button>
+                              <Button
+                                type="button"
+                                className="flex-1 bg-green-600 hover:bg-green-700 thumb-bar"
+                                disabled={isCompletingIssue || isCancellingIssue}
+                                onClick={() => void completeCleanCookerTransfer(entry.id)}
+                              >
+                                {isCompletingIssue ? "Completing…" : "TRANSFER COMPLETE"}
+                              </Button>
+                            </div>
                           </Card>
                         );
                       })}

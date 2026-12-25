@@ -111,3 +111,14 @@ Checked by clicking in the preview on 25 Dec 2026: silo over-issue blocked, Silo
 - [ ] Not clicked through: dryer over-room block (1), Cooker unload without the browser confirm (2), dried grain's process done in the Silos transfer (5), several dryings before a Cooker-first route (7) — covered by tests or code only.
 - Test stock from the check (truck QA-01-T-0001, 20 t in Dryer 1, 10 t cooking in Cooker 1, 10 t in Paddy Silo A) stays: the owner keeps it for testing.
 - [ ] New warning sentences have no Telugu wording yet.
+
+## Second Plant audit fixes (25 Dec 2026)
+
+- [x] Cancel on an issue still waiting for Transfer Complete (Dryer, Cooker, Boiler): frees the silos and the machine, removes the waiting batch. Tried on temporary places; the Dryer button clicked in the app.
+- [x] A cooked batch records steam or boil when cooking is completed.
+- [x] Cancelling a Dryer unload clears the deductions and additions typed for it (not tried live).
+- [x] Completing cooking and Cooker Transfer Complete are limited to mill staff.
+- Godown lot on Cooker/Boiler unloads needed no fix: the lot typed by the operator is applied when the grain lands.
+- Left as is: the Cooker loading record does not name the machine in the older movement list; the newer movement record does.
+- [ ] Cancel button on a waiting Cooker/Boiler issue not clicked in the app (its database step was tried).
+- This copy (remix) starts with no places, processes, Settings lists or stock.

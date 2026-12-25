@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798182286697,
+      "tag": "0000_cancel_waiting_issue_and_plant_fixes",
+      "breakpoints": true
+    }
+  ]
 }

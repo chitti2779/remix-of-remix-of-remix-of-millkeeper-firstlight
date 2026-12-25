@@ -750,6 +750,32 @@ export function IssueToDryerPanel() {
     },
     onError: (error: any) => toast.error(error.message || "Failed to complete transfer"),
   });
+  // Nothing has moved until Transfer Complete, so a waiting issue can simply be called off.
+  const cancelIssue = useMutation({
+    mutationFn: async (batch: any) => {
+      const { error } = await supabase.rpc("cancel_issue_holding", {
+        p_holding_entry_id: batch.holdingEntry.id,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("Issue cancelled"));
+      for (const key of [
+        "issue-dryer-events",
+        "issue-dryer-holding-entries",
+        "issue-dryer-holding-sources",
+        "storage-places",
+        "storage-dryers",
+        "dryer-holding-entries-start",
+        "issue-dryer-silos",
+        "issue-dryer-dryers",
+        "storage-paddy-silos-issue",
+        "plant-batches",
+      ])
+        queryClient.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (error: any) => toast.error(error.message || t("Failed to cancel the issue")),
+  });
   const saveAnalysis = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from("analysis_records").insert({
@@ -1009,13 +1035,25 @@ export function IssueToDryerPanel() {
             />
           ) : null}
           {!transferred && (
-            <Button
-              className="h-10 w-full bg-green-600 hover:bg-green-700 thumb-bar"
-              disabled={complete.isPending}
-              onClick={() => complete.mutate(batch)}
-            >
-              {complete.isPending ? t("Completing…") : t("TRANSFER COMPLETE")}
-            </Button>
+            <div className="flex gap-2">
+              {batch.holdingEntry ? (
+                <Button
+                  variant="outline"
+                  className="h-10"
+                  disabled={cancelIssue.isPending || complete.isPending}
+                  onClick={() => cancelIssue.mutate(batch)}
+                >
+                  {cancelIssue.isPending ? t("Cancelling…") : t("Cancel")}
+                </Button>
+              ) : null}
+              <Button
+                className="h-10 flex-1 bg-green-600 hover:bg-green-700 thumb-bar"
+                disabled={complete.isPending || cancelIssue.isPending}
+                onClick={() => complete.mutate(batch)}
+              >
+                {complete.isPending ? t("Completing…") : t("TRANSFER COMPLETE")}
+              </Button>
+            </div>
           )}
         </div>
       </Card>

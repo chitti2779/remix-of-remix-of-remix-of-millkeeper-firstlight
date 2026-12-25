@@ -5120,6 +5120,10 @@ export type Database = {
         Args: { p_cooker_operation_id: string }
         Returns: boolean
       }
+      cancel_issue_holding: {
+        Args: { p_holding_entry_id: string }
+        Returns: boolean
+      }
       cancel_paddy_unload: {
         Args: { p_intake_id: string; p_reason?: string }
         Returns: undefined
