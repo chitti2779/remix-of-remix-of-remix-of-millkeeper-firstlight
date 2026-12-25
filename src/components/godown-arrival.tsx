@@ -1,4 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
+import { lotDiffersNote } from "@/lib/owner-alerts";
+import { useOwnerAlerts } from "@/lib/use-owner-alerts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,6 +93,7 @@ type Typed = { product?: GodownProduct; lot?: string; variety?: string };
  */
 export function useGodownArrivals() {
   const { t } = useLanguage();
+  const ownerAlerts = useOwnerAlerts();
   const queryClient = useQueryClient();
   const lots = useGodownLots();
   const [typed, setTyped] = useState<Record<string, Typed>>({});
@@ -189,7 +192,7 @@ export function useGodownArrivals() {
           <div className="text-xs font-medium text-destructive">{t(problem)}</div>
         ) : differs ? (
           <div className="text-xs font-medium text-warning-foreground">
-            {t("This lot holds {inside}. You will be asked to confirm, and the owner is alerted.", {
+            {t(lotDiffersNote(ownerAlerts), {
               inside: differs,
             })}
           </div>

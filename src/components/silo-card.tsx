@@ -359,10 +359,7 @@ export function SiloCard({
     </>
   ) : singleRoute ? (
     <div>{singleRoute}</div>
-  ) : processDoneRows.length === 0 &&
-    doneKnown &&
-    heldEntries.length > 0 &&
-    heldEntries.every((entry) => entry.historyBatchId) ? (
+  ) : processDoneRows.length === 0 && doneKnown && heldEntries.length > 0 ? (
     // Batches with nothing done yet say so, the same word their details show.
     <div>{t("Fresh")}</div>
   ) : (
@@ -605,7 +602,8 @@ export function SiloCard({
                     (entry.historyBatchId ? (
                       <BatchProcessDone batchId={entry.historyBatchId} />
                     ) : (
-                      "—"
+                      // Stock with no drying or cooking behind it is fresh, as on the front.
+                      t("Fresh")
                     ))}
               </div>
               <div>

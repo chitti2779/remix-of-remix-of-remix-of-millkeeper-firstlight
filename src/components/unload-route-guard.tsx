@@ -12,6 +12,8 @@ import { useLanguage } from "@/lib/language";
 import type { RouteSource } from "@/lib/route-check";
 import { unloadRouteSources, type UnloadRouteMove } from "@/lib/route-departure";
 import { useRouteNotices } from "@/lib/use-route-notices";
+import { routeMuteNote } from "@/lib/owner-alerts";
+import { useOwnerAlerts } from "@/lib/use-owner-alerts";
 
 type Choice = "go" | "mute" | null;
 
@@ -24,6 +26,7 @@ type Choice = "go" | "mute" | null;
  */
 export function useUnloadRouteGuard(moves: UnloadRouteMove<RouteSource>[]) {
   const { t } = useLanguage();
+  const ownerAlerts = useOwnerAlerts();
   const dry = useRouteNotices(unloadRouteSources(moves, "dry"), "dry");
   const boil = useRouteNotices(unloadRouteSources(moves, "boil"), "boil");
   const steam = useRouteNotices(unloadRouteSources(moves, "steam"), "steam");
@@ -68,9 +71,7 @@ export function useUnloadRouteGuard(moves: UnloadRouteMove<RouteSource>[]) {
           )}
         </DialogFooter>
         {canMute && (
-          <p className="text-xs text-muted-foreground">
-            {t("Turning the warnings off for this batch alerts the Owner.")}
-          </p>
+          <p className="text-xs text-muted-foreground">{t(routeMuteNote(ownerAlerts))}</p>
         )}
       </DialogContent>
     </Dialog>

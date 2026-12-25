@@ -30,8 +30,11 @@ import {
   type StorageRecentActivity,
 } from "@/lib/storage-recent-activity";
 import { ton, fmtDateTime, sentenceCaseProcess } from "@/lib/format";
+import { processKey } from "@/lib/processes";
 import { RouteNotice } from "@/components/route-notice";
 import { useRouteNotices } from "@/lib/use-route-notices";
+import { routeMuteNote } from "@/lib/owner-alerts";
+import { useOwnerAlerts } from "@/lib/use-owner-alerts";
 import { isDestinationAllowed } from "@/lib/transfer-rules";
 import { useTransferRules } from "@/lib/use-transfer-rules";
 import {
@@ -360,6 +363,7 @@ function CookerCard({
   plantBatches = [],
   holdingEntries = [],
   dryerRuns = [],
+  pendingAnalysisByPlantBatchId,
   operationId,
   onRefresh,
   selectable = false,
@@ -372,6 +376,8 @@ function CookerCard({
   plantBatches?: any[];
   holdingEntries?: any[];
   dryerRuns?: any[];
+  /** Before analyses taken while a load was still waiting, by its plant batch. */
+  pendingAnalysisByPlantBatchId?: Map<string, any[]>;
   operationId?: string;
   onRefresh: () => void;
   selectable?: boolean;
@@ -479,10 +485,14 @@ function CookerCard({
   );
   const cookerAnalysisByOperationId = new Map<string, any[]>();
   currentOperations.forEach((operation: any) => {
-    const records = [
-      ...(operation.cooker_analysis_records ?? []),
-      ...(firstRelation(operation.cooker_plant_batches)?.cooker_analysis_records ?? []),
-    ];
+    // Includes a Before analysis taken while this load was still waiting to be started.
+    const records = loadAnalysisRecords({
+      operation,
+      ...(pendingAnalysisByPlantBatchId
+        ? { pendingByPlantBatchId: pendingAnalysisByPlantBatchId }
+        : {}),
+      operations,
+    });
     cookerAnalysisByOperationId.set(String(operation.id), records);
   });
   const combinedAnalysisRecords = (["before", "during", "after"] as const)
@@ -1810,6 +1820,7 @@ export function CookerWorkflow({
     equipment === "boiler" ? "boil" : "steam",
   );
   const routeNotices = routeWarning.messages;
+  const ownerAlerts = useOwnerAlerts();
   const selectedCurrentSourceBatches = useMemo(() => {
     const latestBySilo = new Map<string, any>();
 
@@ -2009,9 +2020,8 @@ export function CookerWorkflow({
     ),
   ).join(", ");
   const unloadMetadataMatches = (() => {
-    const sourceProcess = String(unloadMetadata.process || "")
-      .trim()
-      .toLowerCase();
+    // Compared by process, so another name for the same process ("Steam") is no mismatch.
+    const sourceProcess = processKey(unloadMetadata.process);
     const sourceVariety = String(unloadMetadata.variety || "")
       .trim()
       .toLowerCase();
@@ -2022,9 +2032,7 @@ export function CookerWorkflow({
         unloadDestinationActivities[allocation.destination_silo_id]?.metadata,
       ),
     );
-    const destinationProcesses = contents
-      .map((held) => held.process.trim().toLowerCase())
-      .filter(Boolean);
+    const destinationProcesses = contents.map((held) => processKey(held.process)).filter(Boolean);
     const destinationVarieties = contents
       .map((held) => held.variety.trim().toLowerCase())
       .filter(Boolean);
@@ -2037,11 +2045,6 @@ export function CookerWorkflow({
         destinationVarieties.every((value) => value === sourceVariety))
     );
   })();
-  const [unloadMetadataConfirmed, setUnloadMetadataConfirmed] = useState(false);
-
-  useEffect(() => {
-    setUnloadMetadataConfirmed(false);
-  }, [unloadHasMatch, unloadMetadataMatches]);
   const pendingUnloadBatches = unloadHistory.filter(
     (entry: any) => entry.status === "transfer_pending",
   );
@@ -4257,6 +4260,7 @@ export function CookerWorkflow({
                       plantBatches={plantBatches}
                       holdingEntries={cookerHoldingEntries}
                       dryerRuns={dryerRuns}
+                      pendingAnalysisByPlantBatchId={pendingAnalysisByPlantBatchId}
                       operationId={cooker.operationId}
                       onRefresh={refresh}
                     />
@@ -4286,6 +4290,7 @@ export function CookerWorkflow({
                               plantBatches={plantBatches}
                               holdingEntries={cookerHoldingEntries}
                               dryerRuns={dryerRuns}
+                              pendingAnalysisByPlantBatchId={pendingAnalysisByPlantBatchId}
                               onRefresh={refresh}
                               selectable
                               selected={String(cooker.id) === selectedUnloadCookerId}
@@ -4823,8 +4828,8 @@ export function CookerWorkflow({
                           </div>
                           {!unloadMetadataMatches && (
                             <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-                              Source and destination process or variety do not match. You can
-                              continue after confirming.
+                              Source and destination process or variety do not match. You will be
+                              asked to confirm when you start the unload.
                             </div>
                           )}
                           {unloadRouteGuard.notice}
@@ -4838,18 +4843,7 @@ export function CookerWorkflow({
                               <Button
                                 className="thumb-bar max-sm:w-full"
                                 disabled={isStartingUnload || !unloadHasMatch}
-                                onClick={() => {
-                                  if (!unloadMetadataMatches && !unloadMetadataConfirmed) {
-                                    if (
-                                      !window.confirm(
-                                        "Source and destination process or variety do not match. Do you want to continue this unload?",
-                                      )
-                                    )
-                                      return;
-                                    setUnloadMetadataConfirmed(true);
-                                  }
-                                  void startUnloadChecked();
-                                }}
+                                onClick={() => void startUnloadChecked()}
                               >
                                 {isStartingUnload ? "Saving…" : "START UNLOAD"}
                               </Button>
@@ -4980,9 +4974,7 @@ export function CookerWorkflow({
               )}
             </DialogFooter>
             {routeWarning.canMute && (
-              <p className="text-xs text-muted-foreground">
-                Turning the warnings off for this batch alerts the Owner.
-              </p>
+              <p className="text-xs text-muted-foreground">{routeMuteNote(ownerAlerts)}</p>
             )}
           </DialogContent>
         </Dialog>

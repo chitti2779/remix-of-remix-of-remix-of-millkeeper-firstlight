@@ -89,6 +89,8 @@ import { SiloDisplayGraphic } from "@/components/silo-display-graphic";
 import { ActiveTransferAdjustments } from "@/components/transfer-adjustments";
 import { lotsFromInventory, useMismatchGuard } from "@/components/grain-mismatch-guard";
 import { useGodownLots } from "@/components/godown-arrival";
+import { lotDiffersNote } from "@/lib/owner-alerts";
+import { useOwnerAlerts } from "@/lib/use-owner-alerts";
 import { busyReason, roomLeft } from "@/lib/storage-activity";
 import {
   arrivalProblem,
@@ -313,6 +315,7 @@ function Intake() {
   );
   const [bagSizeInputOpen, setBagSizeInputOpen] = useState(false);
   const badgePresets = useBadgePresets();
+  const ownerAlerts = useOwnerAlerts();
 
   const { data: previousBagSizes = [] } = useQuery({
     queryKey: ["bag-sizes"],
@@ -629,7 +632,7 @@ function Intake() {
           <div className="font-medium text-destructive">{t(problem)}</div>
         ) : differs ? (
           <div className="font-medium text-warning-foreground">
-            {t("This lot holds {inside}. You will be asked to confirm, and the owner is alerted.", {
+            {t(lotDiffersNote(ownerAlerts), {
               inside: differs,
             })}
           </div>

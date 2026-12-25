@@ -267,8 +267,9 @@ export function planText(plan: RoutePlan): string {
 }
 
 /**
- * How many of the steps done so far are the optional first drying: the dryings at
- * the very start, when the mill allows them and the route starts somewhere else.
+ * How many of the steps done so far are the optional first drying: one drying at the
+ * very start, when the mill allows it and the route starts somewhere else. A second
+ * drying before the route is not the first one, so it is checked against the plan.
  */
 export function firstDryCount(
   route: ProcessStep[],
@@ -276,9 +277,7 @@ export function firstDryCount(
   firstDryOptional: boolean,
 ): number {
   if (!firstDryOptional || route.length === 0 || route[0] === "dry") return 0;
-  let count = 0;
-  while (done[count] === "dry") count += 1;
-  return count;
+  return done[0] === "dry" ? 1 : 0;
 }
 
 /** Reads a saved route, dropping anything that is not a known step. */

@@ -93,3 +93,20 @@ Every active batch (Issue to Production, Plant issue and unload for dryers, cook
 ## End-to-end test continued after Skydive (24 Dec 2026)
 
 - [ ] Carry on the Intake → Plant test from the Boiler step (boil, unload, Silos features, warnings, time checks), posting each step in chat as it is done.
+
+## Plant and Silos audit fixes (25 Dec 2026)
+
+- [x] 1. Issue to Dryer: block a quantity above the dryer's room.
+- [x] 2. Cooker/Boiler unload: one mismatch warning, no browser confirm.
+- [x] 3. Silos transfer: check source quantity and destination room before sending.
+- [x] 4. Warning wording follows the Owner-alert switches in Settings.
+- [x] 5. Silos transfer: dried or cooked grain keeps its process done.
+- [x] 6. Before analysis on a waiting Cooker/Boiler load shows on the running card.
+- [x] 7. Optional first drying covers only the first drying.
+- [x] Click through the Plant unload route/time warnings and Cooker "Fresh" value.
+
+Checked by clicking in the preview on 25 Dec 2026: silo over-issue blocked, Silos over-transfer blocked, Dryer unload warnings into Cooker and Boiler, Cooker card "Fresh", Before analysis on the running Cooker card, wording with the route alert off.
+
+- [ ] Not clicked through: dryer over-room block (1), Cooker unload without the browser confirm (2), dried grain's process done in the Silos transfer (5), several dryings before a Cooker-first route (7) — covered by tests or code only.
+- [ ] Test stock from the check is still in the database (truck QA-01-T-0001, 20 t in Dryer 1, 10 t cooking in Cooker 1, 10 t in Paddy Silo A) — waits on the owner saying whether to clear it.
+- [ ] New warning sentences have no Telugu wording yet.

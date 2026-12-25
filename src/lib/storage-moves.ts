@@ -261,3 +261,22 @@ export function storageMoveLots(
   }
   return lots;
 }
+
+/**
+ * Why a quantity cannot be moved, in the same words the database uses when it refuses:
+ * more than the source holds, or more than the destination has room for. Null when it
+ * fits, when nothing is typed yet, or when the destination has no set capacity.
+ */
+export function transferQuantityProblem(input: {
+  quantity: number;
+  source: { name: string; quantity: number } | null;
+  destination: { name: string; room: number | null } | null;
+}): string | null {
+  const { quantity, source, destination } = input;
+  if (!(quantity > 0)) return null;
+  if (source && quantity > source.quantity + 0.0001)
+    return `Only ${Number(source.quantity.toFixed(3))} ton is in ${source.name} to move`;
+  if (destination && destination.room != null && quantity > destination.room + 0.0001)
+    return `${destination.name} has room for only ${Number(destination.room.toFixed(3))} ton`;
+  return null;
+}

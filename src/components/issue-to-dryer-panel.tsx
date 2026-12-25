@@ -28,6 +28,8 @@ import { buildPaddyEntries } from "@/lib/inventory";
 import { BatchHistory } from "@/components/batch-history";
 import { RouteNotice } from "@/components/route-notice";
 import { useRouteNotices } from "@/lib/use-route-notices";
+import { routeMuteNote } from "@/lib/owner-alerts";
+import { useOwnerAlerts } from "@/lib/use-owner-alerts";
 import { inputBatchIdOf } from "@/lib/route-departure";
 import {
   dryerSourceAllocations,
@@ -516,6 +518,7 @@ export function IssueToDryerPanel() {
     "dry",
   );
   const routeNotices = routeWarning.messages;
+  const ownerAlerts = useOwnerAlerts();
   const [routeConfirmOpen, setRouteConfirmOpen] = useState(false);
 
   // `mayAdd` is false when one more pick would make it several silos into several dryers.
@@ -564,6 +567,11 @@ export function IssueToDryerPanel() {
       ? null
       : Math.max(0, Number(dryer.capacity || 0) - Number(dryer.quantity || 0));
   };
+  // A dryer cannot be given more than it has room for; the database refuses it as well.
+  const overfilledDryers = selectedDryers.filter((item) => {
+    const room = dryerRoom(item.id);
+    return room != null && item.quantity > room + 0.0001;
+  });
   const matchForDryer = (id: string) =>
     matchSourceQuantity({
       sourceTotal,
@@ -1376,6 +1384,12 @@ export function IssueToDryerPanel() {
               {t("the quantity is more than the silo holds.")}
             </p>
           )}
+          {overfilledDryers.length > 0 && (
+            <p className="mt-4 text-sm text-destructive" role="alert">
+              {overfilledDryers.map((item) => item.name).join(", ")}:{" "}
+              {t("the quantity is more than the dryer has room for.")}
+            </p>
+          )}
           {routeNotices.length > 0 && (
             <div className="mt-4">
               <RouteNotice messages={routeNotices} />
@@ -1386,6 +1400,7 @@ export function IssueToDryerPanel() {
             disabled={
               !quantitiesMatch ||
               overdrawnSilos.length > 0 ||
+              overfilledDryers.length > 0 ||
               issue.isPending ||
               !eventsLoaded ||
               !issuedBatchesLoaded ||
@@ -1453,9 +1468,7 @@ export function IssueToDryerPanel() {
             )}
           </DialogFooter>
           {routeWarning.canMute && (
-            <p className="text-xs text-muted-foreground">
-              {t("Turning the warnings off for this batch alerts the Owner.")}
-            </p>
+            <p className="text-xs text-muted-foreground">{t(routeMuteNote(ownerAlerts))}</p>
           )}
         </DialogContent>
       </Dialog>

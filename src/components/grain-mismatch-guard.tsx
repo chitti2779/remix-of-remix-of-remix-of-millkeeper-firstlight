@@ -27,6 +27,8 @@ import {
 } from "@/lib/grain-mismatch";
 import { reportGrainMismatch } from "@/lib/grain-mismatch.functions";
 import { processLabel } from "@/lib/processes";
+import { mismatchNote } from "@/lib/owner-alerts";
+import { useOwnerAlerts } from "@/lib/use-owner-alerts";
 import { inputBatchIdOf } from "@/lib/route-departure";
 import { batchHistoryQuery, timeRulesQuery } from "@/lib/use-done-sequences";
 import { useLanguage } from "@/lib/language";
@@ -65,12 +67,25 @@ type Found = {
   timeNotes: string[];
 };
 
+/**
+ * The batch whose history tells what an entry has been through: its own dried or cooked
+ * batch, also when the entry only carries it on the record it was built from. Null for
+ * paddy that has had nothing done to it.
+ */
+export function historyBatchIdOf(entry: any): string | null {
+  if (entry?.historyBatchId) return String(entry.historyBatchId);
+  if (entry?.sourceType === "dried_plant_batch" || entry?.sourceType === "cooked_plant_batch")
+    return entry?.sourceBatchId ? String(entry.sourceBatchId) : null;
+  const id = entry?.sourceItem?.dried_plant_batch_id || entry?.sourceItem?.cooked_plant_batch_id;
+  return id ? String(id) : null;
+}
+
 /** The lots on a storage card, as the screens build them for its batch list. */
 export function lotsFromInventory(entries: readonly any[] | null | undefined): MovingLot[] {
   return (entries ?? []).map((entry) => ({
     variety: entry?.variety,
     process: entry?.processStage ?? entry?.process,
-    batchId: entry?.historyBatchId || entry?.sourceBatchId || entry?.batchId || null,
+    batchId: historyBatchIdOf(entry) || entry?.sourceBatchId || entry?.batchId || null,
     inputBatchId: inputBatchIdOf(entry),
     quantity: entry?.quantity,
   }));
@@ -153,6 +168,7 @@ export function useMismatchGuard() {
   const { t } = useLanguage();
   const queryClient = useQueryClient();
   const report = useServerFn(reportGrainMismatch);
+  const ownerAlerts = useOwnerAlerts();
   const [ask, setAsk] = useState<{ found: Found[]; resolve: (go: boolean) => void } | null>(null);
   // Lists that are still loading for the first time. What a container holds is worked out
   // from those lists, so a check made before they arrive would compare against the wrong
@@ -254,7 +270,12 @@ export function useMismatchGuard() {
             </div>
           ))}
           <div className="text-muted-foreground">
-            {t("If you go ahead, this is recorded and the owner is alerted.")}
+            {t(
+              mismatchNote(
+                (ask?.found ?? []).flatMap((item) => item.kinds),
+                ownerAlerts,
+              ),
+            )}
           </div>
         </div>
         <AlertDialogFooter>

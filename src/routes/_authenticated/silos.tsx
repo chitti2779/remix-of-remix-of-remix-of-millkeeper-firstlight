@@ -68,8 +68,15 @@ import {
   buildFinalRiceHistoryEntries,
   getDerivedQty,
 } from "@/lib/inventory";
-import { lotsFromInventory, useMismatchGuard } from "@/components/grain-mismatch-guard";
+import {
+  historyBatchIdOf,
+  lotsFromInventory,
+  useMismatchGuard,
+} from "@/components/grain-mismatch-guard";
 import { useGodownArrivals, type GodownArrivalEntry } from "@/components/godown-arrival";
+import { routeMuteNote } from "@/lib/owner-alerts";
+import { useOwnerAlerts } from "@/lib/use-owner-alerts";
+import { transferQuantityProblem } from "@/lib/storage-moves";
 import { isGodown, productLabel } from "@/lib/godown-arrivals";
 import { isStorageLocationHolding, restingStatus, roomLeft } from "@/lib/storage-activity";
 
@@ -1592,6 +1599,7 @@ function Page() {
 
   // A heads-up when a transfer goes into a container that holds different grain. Never a block.
   const mismatchGuard = useMismatchGuard();
+  const ownerAlerts = useOwnerAlerts();
   const grainLotsOf = (silo: StorageSilo | null | undefined) => {
     const quantity = Number(silo?.quantity || 0);
     if (!silo || quantity <= 0) return [];
@@ -1679,11 +1687,28 @@ function Page() {
           },
         ]
       : [];
+  // More than the source holds, or than the destination has room for, is stopped here; the
+  // database refuses it as well. A move that takes deductions and additions checks the room
+  // against what arrives instead.
+  const transferQuantityNote = transferQuantityProblem({
+    quantity: Number(transferQuantity || 0),
+    source: transferSourceSilo
+      ? { name: transferSourceSilo.name, quantity: Number(transferSourceSilo.quantity || 0) }
+      : null,
+    destination:
+      transferDestinationSilo && !transferTakesAdjustments
+        ? { name: transferDestinationSilo.name, room: roomLeft(transferDestinationSilo) }
+        : null,
+  });
   const submitTransfer = (muteRoute = false) => {
     if (!transferSourceId) return;
     const nextQty = Number(transferQuantity || 0);
     if (!nextQty || nextQty <= 0) {
       toast.error(t("Enter a positive quantity"));
+      return;
+    }
+    if (transferQuantityNote) {
+      toast.error(transferQuantityNote);
       return;
     }
     if (transferNeedsDestination && !transferDestinationSilo) {
@@ -3465,14 +3490,7 @@ function Page() {
                                 analysisRecords: entry.analysisRecords?.length
                                   ? entry.analysisRecords
                                   : dryingAnalysesFor(entry),
-                                historyBatchId:
-                                  entry.historyBatchId ??
-                                  (entry.sourceType === "dried_plant_batch" ||
-                                  entry.sourceType === "cooked_plant_batch"
-                                    ? entry.sourceBatchId
-                                    : (entry.sourceItem as any)?.dried_plant_batch_id ||
-                                      (entry.sourceItem as any)?.cooked_plant_batch_id ||
-                                      null),
+                                historyBatchId: historyBatchIdOf(entry),
                               }))}
                               isSelected={selectedSiloId === silo.id}
                               onClick={() => setSelectedSiloId(silo.id)}
@@ -3609,6 +3627,11 @@ function Page() {
                 value={transferQuantity}
                 onChange={(event) => setTransferQuantity(event.target.value)}
               />
+              {transferQuantityNote && (
+                <p className="text-sm text-destructive" role="alert">
+                  {transferQuantityNote}
+                </p>
+              )}
             </div>
 
             {transferGodownEntries.map((entry) => (
@@ -3646,9 +3669,7 @@ function Page() {
             </div>
             <RouteNotice messages={transferRouteWarning.messages} />
             {transferRouteWarning.canMute && (
-              <p className="text-sm text-muted-foreground">
-                {t("Turning the warnings off for this batch alerts the Owner.")}
-              </p>
+              <p className="text-sm text-muted-foreground">{t(routeMuteNote(ownerAlerts))}</p>
             )}
           </div>
 
@@ -3659,7 +3680,7 @@ function Page() {
             <Button
               type="button"
               onClick={() => submitTransfer()}
-              disabled={unloadMutation.isPending}
+              disabled={unloadMutation.isPending || Boolean(transferQuantityNote)}
             >
               {unloadMutation.isPending
                 ? t("Saving...")
@@ -3672,7 +3693,7 @@ function Page() {
                 type="button"
                 variant="secondary"
                 onClick={() => submitTransfer(true)}
-                disabled={unloadMutation.isPending}
+                disabled={unloadMutation.isPending || Boolean(transferQuantityNote)}
               >
                 {t("Transfer & don't warn again for this batch")}
               </Button>
