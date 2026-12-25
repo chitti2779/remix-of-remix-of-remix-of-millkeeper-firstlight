@@ -18,9 +18,9 @@ const lots: GodownLot[] = [
 ];
 
 describe("godown arrivals", () => {
-  it("applies to godowns only, not godown silos", () => {
+  it("applies to godowns and godown silos alike", () => {
     expect(isGodown("godown")).toBe(true);
-    expect(isGodown("godown_silos")).toBe(false);
+    expect(isGodown("godown_silos")).toBe(true);
   });
 
   it("when paddy is selected only the paddy lots of that godown are considered", () => {

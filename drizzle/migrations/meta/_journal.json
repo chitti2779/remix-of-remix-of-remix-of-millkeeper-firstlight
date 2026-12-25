@@ -29,6 +29,13 @@
       "when": 1798185946398,
       "tag": "0003_intake_room_and_own_reservation",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798186795319,
+      "tag": "0004_godown_silos_keep_product_and_variety",
+      "breakpoints": true
     }
   ]
 }

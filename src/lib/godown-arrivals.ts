@@ -24,9 +24,9 @@ export type GodownLot = {
 
 export type GodownArrival = { product: GodownProduct; lot: string; variety: string };
 
-/** Only a godown asks for product, lot and variety; a godown silo does not. */
+/** A godown and a godown silo both keep grain by lot, so both ask for product, lot and variety. */
 export function isGodown(type: unknown): boolean {
-  return type === "godown";
+  return type === "godown" || type === "godown_silos";
 }
 
 export function productLabel(product: unknown): string {
