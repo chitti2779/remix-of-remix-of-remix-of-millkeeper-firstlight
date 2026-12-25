@@ -231,7 +231,12 @@ export function UnloadSiloAnalysisDialog({
             >
               {t("CANCEL")}
             </Button>
-            <Button type="button" onClick={handleSave} disabled={isSaving} className="flex-1">
+            <Button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving || !!validationError}
+              className="flex-1"
+            >
               {isSaving ? t("SAVING…") : t("SAVE")}
             </Button>
           </div>

@@ -1,3 +1,4 @@
+import { loadedRows } from "@/lib/loaded-rows";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/db";
@@ -178,7 +179,7 @@ export function IssueToDryerPanel() {
   const { data: silos = [] } = useQuery({
     queryKey: ["issue-dryer-silos"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
@@ -186,56 +187,56 @@ export function IssueToDryerPanel() {
           )
           .in("type", [...STORAGE_KINDS])
           .order("type", { ascending: false })
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
   const { data: dryers = [] } = useQuery({
     queryKey: ["issue-dryer-dryers"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, quantity, capacity, activity_status, drying_status, loading_process, loading_variety",
           )
           .eq("type", "dryer")
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
   const { data: issuedBatches = [], isFetched: issuedBatchesLoaded } = useQuery({
     queryKey: ["issue-dryer-issued-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("paddy_issued_for_production")
           .select(
             "id, issue_name, issued_qty, issued_at, process, paddy_batches(id, batch_number, variety, process, paddy_intakes(lot_number)), production_runs!paddy_issued_for_production_id(paddy_silo_id, paddy_used_qtl, created_at)",
           )
-          .order("issued_at", { ascending: true })
-      ).data ?? [],
+          .order("issued_at", { ascending: true }),
+      ),
   });
   const { data: initialBatches = [] } = useQuery({
     queryKey: ["issue-dryer-initial-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("paddy_batches")
           .select("id, batch_number, variety, process, paddy_intakes(paddy_silo_id, lot_number)")
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
   });
   const { data: events = [], isFetched: eventsLoaded } = useQuery({
     queryKey: ["issue-dryer-events"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("drying_events")
           .select(
             "id, drying_session_id, paddy_silo_id, dryer_id, unload_silo_id, qty, status, created_at, unloaded_at, process, variety, process_done, issued_group_key, plant_batch_id, dried_plant_batch_id, cooked_plant_batch_id, silo_selection_order, dryer_selection_order, paddy_issued_for_production!drying_events_paddy_issued_for_production_id_fkey(id, issue_name, process, paddy_batches(id, batch_number, variety, process, paddy_intakes(lot_number)))",
           )
           .in("status", ["issued", "unloaded", "issued_to_production", "sold"])
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
     refetchInterval: 3000,
   });
   const { data: dryerHoldingEntries = [] } = useQuery({
@@ -255,50 +256,50 @@ export function IssueToDryerPanel() {
   const { data: dryerHoldingSources = [] } = useQuery({
     queryKey: ["issue-dryer-holding-sources"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("plant_batch_source_allocations")
           .select(
             "plant_batch_id, source_silo_id, source_batch_type, source_batch_id, source_issue_id, quantity",
-          )
-      ).data ?? [],
+          ),
+      ),
     refetchInterval: 3000,
   });
   const { data: plantBatches = [] } = useQuery({
     queryKey: ["issue-dryer-plant-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("plant_batches")
           .select("id, drying_session_id, plant_batch_number, process, variety")
-          .order("plant_batch_number")
-      ).data ?? [],
+          .order("plant_batch_number"),
+      ),
   });
   // Batches a dryer is drying or still holds after drying, for the mismatch warning.
   const { data: driedBatchesInDryers = [] } = useQuery({
     queryKey: ["issue-dryer-dried-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dried_plant_batches")
           .select(
             "id, dryer_id, total_quantity, unloaded_quantity, remaining_quantity, process, variety",
           )
-          .gt("remaining_quantity", 0)
-      ).data ?? [],
+          .gt("remaining_quantity", 0),
+      ),
     refetchInterval: 5000,
   });
   const { data: analyses = [] } = useQuery({
     queryKey: ["issue-dryer-analysis"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("analysis_records")
           .select(
             "id, drying_session_id, plant_batch_id, stage, broken, rice, discolour_grain, moisture, created_at",
           )
-          .order("created_at", { ascending: true })
-      ).data ?? [],
+          .order("created_at", { ascending: true }),
+      ),
   });
 
   const grouped = useMemo(() => {
@@ -712,14 +713,6 @@ export function IssueToDryerPanel() {
   const complete = useMutation({
     mutationFn: async (batch: any) => {
       await flushTransferAdjustments();
-      if (batch.holdingEntry?.status === "pending") {
-        const { error: statusError } = await supabase
-          .from("dryer_holding_entries")
-          .update({ status: "open" })
-          .eq("id", batch.holdingEntry.id)
-          .eq("status", "pending");
-        if (statusError) throw statusError;
-      }
       const { error } = await supabase.rpc(
         batch.holdingEntry ? "complete_clean_dryer_transfer" : "complete_drying_batch",
         batch.holdingEntry

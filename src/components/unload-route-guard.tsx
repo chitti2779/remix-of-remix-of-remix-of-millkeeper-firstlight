@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,17 +35,26 @@ export function useUnloadRouteGuard(moves: UnloadRouteMove<RouteSource>[]) {
   const canMute = checks.some((check) => check.canMute);
   const [ask, setAsk] = useState<{ resolve: (choice: Choice) => void } | null>(null);
 
+  // Taken the moment START UNLOAD is tapped: a second tap waits for the first to finish.
+  const busy = useRef(false);
+
   const run = async (start: (done: () => void) => unknown) => {
-    let mute = false;
-    if (messages.length > 0) {
-      const choice = await new Promise<Choice>((resolve) => setAsk({ resolve }));
-      setAsk(null);
-      if (!choice) return;
-      mute = choice === "mute";
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      let mute = false;
+      if (messages.length > 0) {
+        const choice = await new Promise<Choice>((resolve) => setAsk({ resolve }));
+        setAsk(null);
+        if (!choice) return;
+        mute = choice === "mute";
+      }
+      return await start(() => {
+        if (mute) for (const check of checks) if (check.canMute) check.mute();
+      });
+    } finally {
+      busy.current = false;
     }
-    return start(() => {
-      if (mute) for (const check of checks) if (check.canMute) check.mute();
-    });
   };
 
   const notice: ReactNode = messages.length > 0 ? <RouteNotice messages={messages} /> : null;

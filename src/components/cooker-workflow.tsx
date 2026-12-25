@@ -1,3 +1,4 @@
+import { loadedRows } from "@/lib/loaded-rows";
 import { ActiveTransferAdjustments } from "@/components/transfer-adjustments";
 import { flushTransferAdjustments } from "@/lib/transfer-adjustment-saves";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -425,13 +426,13 @@ function CookerCard({
     queryKey: ["cooker-card-dryer-analysis", cookerDriedBatchIds],
     enabled: cookerDriedBatchIds.length > 0,
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("analysis_records")
           .select("*")
           .in("dried_plant_batch_id", cookerDriedBatchIds)
-          .order("created_at", { ascending: true })
-      ).data ?? [],
+          .order("created_at", { ascending: true }),
+      ),
   });
   const dryerAnalysisByBatchId = new Map<string, any[]>();
   (cookerDryerAnalysisRecords as any[]).forEach((record) => {
@@ -1030,7 +1031,7 @@ function CookerCard({
                         }}
                         disabled={pendingRpc !== null}
                       >
-                        + ADD ANALYSIS
+                        {t("+ ADD ANALYSIS")}
                       </Button>
                     )}
                   </div>
@@ -1195,11 +1196,11 @@ function CookerCard({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Set {cycleProcessDone === "steam" ? "Steam" : "Boil"} Target Time
+              {t(cycleProcessDone === "steam" ? "Set Steam Target Time" : "Set Boil Target Time")}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-2">
-            <Label>Target time (optional)</Label>
+            <Label>{t("Target time (optional)")}</Label>
             <Input
               aria-label="Target duration"
               type="time"
@@ -1343,7 +1344,8 @@ export function CookerWorkflow({
   const [isCancellingUnload, setIsCancellingUnload] = useState(false);
   const [isCompletingIssue, setIsCompletingIssue] = useState(false);
   const [isCancellingIssue, setIsCancellingIssue] = useState(false);
-  const [isStartingCooking, setIsStartingCooking] = useState(false);
+  // Taken the moment a button is tapped, so a fast second tap cannot send the step twice.
+  const actionLock = useRef(false);
   const [analysisBatch, setAnalysisBatch] = useState<any>(null);
   const [isSavingAnalysis, setIsSavingAnalysis] = useState(false);
 
@@ -1384,41 +1386,41 @@ export function CookerWorkflow({
   const { data: silos = [] } = useQuery({
     queryKey: ["cooker-source-paddy-silos"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, type, quantity, capacity, activity_status, loading_process, loading_variety",
           )
           .in("type", [...STORAGE_KINDS])
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
   const { data: cookers = [], isFetched: cookersLoaded } = useQuery({
     queryKey: ["cooker-storage-places", equipment],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, type, quantity, capacity, activity_status, loading_process, loading_variety",
           )
           .eq("type", equipment)
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
     refetchInterval: 3000,
   });
   // Every place by name, so a load that came from a dryer or another machine names it.
   const { data: machinePlaces = [] } = useQuery({
     queryKey: ["cooker-machine-place-names"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select("id, name, type")
           .in("type", ["dryer", "cooker", "boiler", "batti"])
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
   const sourcePlaces = useMemo(
     () => [...(silos as any[]), ...(machinePlaces as any[])],
@@ -1433,51 +1435,51 @@ export function CookerWorkflow({
   const { data: batches = [], isFetched: batchesLoaded } = useQuery({
     queryKey: ["cooker-paddy-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("paddy_issued_for_production")
           .select(
             "id, issue_name, batch_id, issued_qty, used_qty, issued_at, process, paddy_batches(id, batch_number, variety, owner_name, owner_type, paddy_intakes(lot_number)), production_runs!paddy_issued_for_production_id(paddy_silo_id, paddy_used_qtl, created_at)",
           )
-          .order("issued_at", { ascending: false })
-      ).data ?? [],
+          .order("issued_at", { ascending: false }),
+      ),
     refetchInterval: 5000,
   });
   const { data: plantBatches = [] } = useQuery({
     queryKey: ["cooker-plant-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("plant_batches")
           .select("id, paddy_batch_id, plant_batch_number, process, variety")
-          .order("plant_batch_number", { ascending: true })
-      ).data ?? [],
+          .order("plant_batch_number", { ascending: true }),
+      ),
   });
   const { data: allCookerHoldingEntries = [], isFetched: holdingsLoaded } = useQuery({
     queryKey: ["cooker-holding-entries"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("cooker_holding_entries")
           .select("id, cooker_id, plant_batch_id, quantity, status, entered_at, transferred_at")
           .eq("status", "open")
-          .order("entered_at", { ascending: true })
-      ).data ?? [],
+          .order("entered_at", { ascending: true }),
+      ),
     refetchInterval: 3000,
   });
   const cookerHoldingEntries = (allCookerHoldingEntries as any[]).filter(isOwnCooker);
   const { data: pendingCookerAnalysisRecords = [] } = useQuery({
     queryKey: ["cooker-pending-analysis"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("cooker_analysis_records")
           .select(
             "id, pending_load_key, stage, broken, rice, discolour_grain, moisture, created_at, analysis_scope",
           )
           .like("pending_load_key", "plant-batch:%")
-          .order("created_at", { ascending: true })
-      ).data ?? [],
+          .order("created_at", { ascending: true }),
+      ),
     refetchInterval: 3000,
   });
   const pendingAnalysisByPlantBatchId = new Map<string, any[]>();
@@ -1498,50 +1500,50 @@ export function CookerWorkflow({
   const { data: cookerHoldingSources = [] } = useQuery({
     queryKey: ["cooker-holding-sources"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("plant_batch_source_allocations")
-          .select("plant_batch_id, source_silo_id, source_batch_type, source_batch_id, quantity")
-      ).data ?? [],
+          .select("plant_batch_id, source_silo_id, source_batch_type, source_batch_id, quantity"),
+      ),
     refetchInterval: 3000,
   });
   const { data: driedBatches = [] } = useQuery({
     queryKey: ["cooker-dried-plant-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dried_plant_batches")
           .select(
             "id, dryer_id, batch_number, total_quantity, unloaded_quantity, remaining_quantity, status, started_at, updated_at",
           )
-          .order("started_at", { ascending: false })
-      ).data ?? [],
+          .order("started_at", { ascending: false }),
+      ),
   });
   const { data: dryerUnloadEvents = [], isFetched: movementsLoaded } = useQuery({
     queryKey: ["cooker-dryer-unload-events"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("drying_events")
           .select(
             "id, dryer_id, paddy_silo_id, unload_silo_id, qty, status, created_at, unloaded_at, process, variety, process_done, issued_group_key, plant_batch_id, dried_plant_batch_id, cooked_plant_batch_id, paddy_issued_for_production_id, paddy_issued_for_production!drying_events_paddy_issued_for_production_id_fkey(id, issue_name, batch_id, process, paddy_batches(id, batch_number, variety, owner_name, owner_type, paddy_intakes(lot_number)))",
           )
           .in("status", ["unloaded", "issued_to_production", "sold"])
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
     refetchInterval: 5000,
   });
   const { data: allOperations = [], isFetched: operationsLoaded } = useQuery({
     queryKey: ["cooker-operations"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("cooker_operations")
           .select(
             "id, cooker_id, source_paddy_silo_id, paddy_batch_id, plant_batch_id, dried_plant_batch_id, paddy_issued_for_production_id, source_variety, source_process, quantity, process, process_done, transfer_completed_at, status, issued_at, cooking_started_at, cooking_completed_at, unload_started_at, unload_completed_at, paddy_batches(id, batch_number, variety, owner_name, owner_type, paddy_intakes(lot_number)), plant_batches(id, plant_batch_number, paddy_batch_id), dried_plant_batches(id, batch_number, total_quantity, unloaded_quantity, remaining_quantity, status), cooker_operation_sources(id, source_paddy_silo_id, paddy_batch_id, plant_batch_id, dried_plant_batch_id, paddy_issued_for_production_id, quantity, paddy_batches(id, batch_number, variety, owner_name, owner_type, paddy_intakes(lot_number)), plant_batches(id, plant_batch_number, paddy_batch_id), dried_plant_batches(id, batch_number, total_quantity, unloaded_quantity, remaining_quantity, status)), cooker_analysis_records(id, cooker_operation_id, cooker_plant_batch_id, cooked_plant_batch_id, stage, broken, rice, discolour_grain, moisture, remaining, analysis_scope, created_at), cooker_plant_batches(id, batch_number, total_quantity, remaining_quantity, status, process, process_done, variety, cooker_analysis_records(id, cooker_operation_id, cooker_plant_batch_id, cooked_plant_batch_id, stage, broken, rice, discolour_grain, moisture, remaining, analysis_scope, created_at)), cooker_runs(id, run_number, process_done, started_at, ended_at, target_duration_seconds), cooked_plant_batches(id, cooker_operation_id, paddy_batch_id, dried_plant_batch_id, batch_number, total_quantity, unloaded_quantity, remaining_quantity, status, process, process_done, variety, cooker_analysis_records(id, cooker_operation_id, cooker_plant_batch_id, cooked_plant_batch_id, stage, broken, rice, discolour_grain, moisture, remaining, analysis_scope, created_at), cooked_plant_batch_sources(id, source_paddy_silo_id, paddy_batch_id, plant_batch_id, dried_plant_batch_id, quantity)), cooker_operation_destinations(id, destination_silo_id, quantity)",
           )
-          .order("issued_at", { ascending: false })
-      ).data ?? [],
+          .order("issued_at", { ascending: false }),
+      ),
     refetchInterval: 3000,
   });
   const operations = useMemo(
@@ -1561,13 +1563,13 @@ export function CookerWorkflow({
     queryKey: ["cooker-source-dryer-analysis", driedBatchIds],
     enabled: driedBatchIds.length > 0,
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("analysis_records")
           .select("*")
           .in("dried_plant_batch_id", driedBatchIds)
-          .order("created_at", { ascending: true })
-      ).data ?? [],
+          .order("created_at", { ascending: true }),
+      ),
   });
   const dryerAnalysisByBatchId = new Map<string, any[]>();
   (dryerAnalysisRecords as any[]).forEach((record) => {
@@ -1583,13 +1585,14 @@ export function CookerWorkflow({
   const { data: dryerRuns = [] } = useQuery({
     queryKey: ["cooker-source-dryer-runs"],
     queryFn: async () =>
-      (await supabase.from("dryer_runs").select("id, dried_plant_batch_id, started_at, ended_at"))
-        .data ?? [],
+      loadedRows(
+        await supabase.from("dryer_runs").select("id, dried_plant_batch_id, started_at, ended_at"),
+      ),
   });
   const { data: destinations = [] } = useQuery({
     queryKey: ["cooker-unload-destinations"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
@@ -1606,20 +1609,20 @@ export function CookerWorkflow({
             "rice_silo",
             "final_rice_silo",
           ])
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
   const { data: allUnloadHistory = [] } = useQuery({
     queryKey: ["cooker-unload-history"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("cooker_unload_batches")
           .select(
             "id, cooked_plant_batch_id, cooker_operation_id, cooker_id, status, unload_quantity, started_at, completed_at, cooked_plant_batches(id, batch_number, total_quantity, unloaded_quantity, remaining_quantity, process, variety), cooker_unload_destinations(id, target_silo_id, quantity)",
           )
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
   });
 
   const unloadHistory = (allUnloadHistory as any[]).filter(isOwnCooker);
@@ -2275,6 +2278,8 @@ export function CookerWorkflow({
     );
 
   const completeIssue = async (operationId: string) => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setIsCompletingIssue(true);
     try {
       const { error } = await supabase.rpc("complete_cooker_issue", {
@@ -2286,11 +2291,14 @@ export function CookerWorkflow({
     } catch (error: any) {
       toast.error(error?.message || w("Failed to complete Cooker transfer"));
     } finally {
+      actionLock.current = false;
       setIsCompletingIssue(false);
     }
   };
 
   const completeCleanCookerTransfer = async (holdingEntryId: string) => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setIsCompletingIssue(true);
     try {
       await flushTransferAdjustments();
@@ -2303,12 +2311,15 @@ export function CookerWorkflow({
     } catch (error: any) {
       toast.error(error?.message || w("Failed to complete Cooker transfer"));
     } finally {
+      actionLock.current = false;
       setIsCompletingIssue(false);
     }
   };
 
   // Nothing has moved until Transfer Complete, so a waiting issue can simply be called off.
   const cancelIssueHolding = async (holdingEntryId: string) => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setIsCancellingIssue(true);
     try {
       const { error } = await supabase.rpc("cancel_issue_holding", {
@@ -2320,23 +2331,8 @@ export function CookerWorkflow({
     } catch (error: any) {
       toast.error(error?.message || w("Failed to cancel Cooker issue"));
     } finally {
+      actionLock.current = false;
       setIsCancellingIssue(false);
-    }
-  };
-
-  const startCooking = async (operationId: string) => {
-    setIsStartingCooking(true);
-    try {
-      const { error } = await supabase.rpc("start_cooking", {
-        p_cooker_operation_id: operationId,
-      });
-      if (error) throw error;
-      toast.success(w("Cooking started"));
-      refresh();
-    } catch (error: any) {
-      toast.error(error?.message || w("Failed to start cooking"));
-    } finally {
-      setIsStartingCooking(false);
     }
   };
 
@@ -2408,6 +2404,8 @@ export function CookerWorkflow({
 
   const startUnload = async (godownPlans: GodownPlanRow[] = []) => {
     if (!unloadOperation) return;
+    if (actionLock.current) return;
+    actionLock.current = true;
     setIsStartingUnload(true);
     const nextAllocations = allocations.filter(
       (allocation) => allocation.destination_silo_id && Number(allocation.quantity) > 0,
@@ -2439,6 +2437,7 @@ export function CookerWorkflow({
       toast.error(error?.message || w("Failed to start Cooker unload"));
       return false;
     } finally {
+      actionLock.current = false;
       setIsStartingUnload(false);
     }
   };
@@ -2528,6 +2527,8 @@ export function CookerWorkflow({
   };
   const completeUnload = async (operationId = unloadOperation?.id) => {
     if (!operationId) return;
+    if (actionLock.current) return;
+    actionLock.current = true;
     setIsCompletingUnload(true);
     try {
       await flushTransferAdjustments();
@@ -2545,12 +2546,15 @@ export function CookerWorkflow({
     } catch (error: any) {
       toast.error(error?.message || w("Failed to complete Cooker unload"));
     } finally {
+      actionLock.current = false;
       setIsCompletingUnload(false);
     }
   };
 
   // Nothing has moved until Transfer Complete, so a started unload can simply be called off.
   const cancelUnload = async (operationId: string) => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setIsCancellingUnload(true);
     try {
       const { error } = await supabase.rpc("cancel_cooker_unload", {
@@ -2565,6 +2569,7 @@ export function CookerWorkflow({
     } catch (error: any) {
       toast.error(error?.message || w("Failed to cancel Cooker unload"));
     } finally {
+      actionLock.current = false;
       setIsCancellingUnload(false);
     }
   };
@@ -2799,7 +2804,7 @@ export function CookerWorkflow({
                 }
                 disabled={!entryBatch?.id || isSavingAnalysis}
               >
-                + ADD ANALYSIS
+                {t("+ ADD ANALYSIS")}
               </Button>
             )}
           </div>
@@ -3475,7 +3480,7 @@ export function CookerWorkflow({
                                   }}
                                   disabled={isSavingAnalysis}
                                 >
-                                  + ADD ANALYSIS
+                                  {t("+ ADD ANALYSIS")}
                                 </Button>
                               </div>
                               {plantBatchAnalysisRecords.length > 0 ? (
@@ -3566,7 +3571,7 @@ export function CookerWorkflow({
                                 disabled={isCancellingIssue || isCompletingIssue}
                                 onClick={() => void cancelIssueHolding(entry.id)}
                               >
-                                {isCancellingIssue ? "Cancelling…" : "Cancel"}
+                                {isCancellingIssue ? t("Cancelling…") : t("Cancel")}
                               </Button>
                               <Button
                                 type="button"
@@ -3914,7 +3919,7 @@ export function CookerWorkflow({
                                       }
                                       disabled={isSavingAnalysis}
                                     >
-                                      + ADD ANALYSIS
+                                      {t("+ ADD ANALYSIS")}
                                     </Button>
                                   )}
                                 </div>
@@ -4514,7 +4519,7 @@ export function CookerWorkflow({
                                       })
                                     }
                                   >
-                                    + ADD ANALYSIS
+                                    {t("+ ADD ANALYSIS")}
                                   </Button>
                                 )}
                               </div>

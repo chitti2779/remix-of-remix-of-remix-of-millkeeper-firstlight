@@ -1733,6 +1733,8 @@ export type Database = {
           quantity: number
           source: string
           variety: string | null
+          workflow_id: string | null
+          workflow_type: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1746,6 +1748,8 @@ export type Database = {
           quantity?: number
           source?: string
           variety?: string | null
+          workflow_id?: string | null
+          workflow_type?: string | null
         }
         Update: {
           created_at?: string
@@ -1758,6 +1762,8 @@ export type Database = {
           quantity?: number
           source?: string
           variety?: string | null
+          workflow_id?: string | null
+          workflow_type?: string | null
         }
         Relationships: [
           {
@@ -5636,16 +5642,14 @@ export type Database = {
         }
         Returns: boolean
       }
-      start_cooking:
-        | { Args: { p_cooker_operation_id: string }; Returns: boolean }
-        | {
-            Args: {
-              p_cooker_operation_id: string
-              p_process_done?: string
-              p_target_duration_seconds?: number
-            }
-            Returns: string
-          }
+      start_cooking: {
+        Args: {
+          p_cooker_operation_id: string
+          p_process_done?: string
+          p_target_duration_seconds?: number
+        }
+        Returns: string
+      }
       start_cooking_load: {
         Args: {
           p_cooker_id: string

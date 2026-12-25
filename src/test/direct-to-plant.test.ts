@@ -24,6 +24,22 @@ describe("Direct to Plant unloading into several places", () => {
     expect(plan.left).toBe(0);
   });
 
+  it("counts grain on its way in even when the place shows it is running", () => {
+    const running = [
+      {
+        id: "d",
+        name: "Dryer 2",
+        quantity: 5,
+        capacity: 30,
+        activity_status: "drying",
+        loading_qty_qtl: 20,
+      },
+    ];
+    const plan = planUnload(["d"], running, 10);
+    expect(plan.shares).toEqual([{ id: "d", name: "Dryer 2", quantity: 5 }]);
+    expect(plan.left).toBe(5);
+  });
+
   it("reports what the picked places cannot hold", () => {
     expect(planUnload(["silo"], places, 25).left).toBe(15);
     expect(planUnload(["busy"], places, 5).left).toBe(5);

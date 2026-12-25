@@ -1,3 +1,6 @@
+import { loadedRows } from "@/lib/loaded-rows";
+import { createInFlight } from "@/lib/in-flight";
+import { defaultProcessKey } from "@/lib/processes";
 import { createFileRoute } from "@tanstack/react-router";
 import { processKey } from "@/lib/processes";
 import { useProcesses } from "@/lib/use-processes";
@@ -90,6 +93,7 @@ export const Route = createFileRoute("/_authenticated/plant")({
 });
 
 // Global state store for dryer flip states that survives component remounts
+const plantInFlight = createInFlight();
 const dryerFlipStateStore = new Map<string, boolean>();
 // Same for the Unload cards, which are re-created whenever the Plant screen refreshes.
 const unloadDryerFlipStateStore = new Map<string, boolean>();
@@ -252,29 +256,30 @@ function PlantPage() {
   const { data: issued, isFetched: issuedLoaded } = useQuery({
     queryKey: ["plant-issued"],
     queryFn: async () => {
-      const { data } = await supabase
-        .from("paddy_issued_for_production")
-        .select(
-          "*, paddy_batches(id, batch_number, owner_name, owner_type, variety, paddy_intakes(lot_number)), production_runs!paddy_issued_for_production_id(paddy_used_qtl, created_at, paddy_silo_id)",
-        )
-        .not("issue_name", "ilike", "MILL BATCH %")
-        .order("issued_at", { ascending: false });
-      return data ?? [];
+      return loadedRows(
+        await supabase
+          .from("paddy_issued_for_production")
+          .select(
+            "*, paddy_batches(id, batch_number, owner_name, owner_type, variety, paddy_intakes(lot_number)), production_runs!paddy_issued_for_production_id(paddy_used_qtl, created_at, paddy_silo_id)",
+          )
+          .not("issue_name", "ilike", "MILL BATCH %")
+          .order("issued_at", { ascending: false }),
+      );
     },
   });
 
   const { data: storagePaddySilos = [] } = useQuery({
     queryKey: ["storage-paddy-silos"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, type, quantity, capacity, activity_status, loading_started_at, loaded_at, loading_started_by, loading_completed_by, loading_issue_id, loading_qty_qtl, loading_batti_id, loading_process, loading_variety, drying_status, drying_qty, unloading_qty, drying_started_at, drying_completed_at",
           )
           .in("type", ["paddy_silo", "mill_paddy_silo"])
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
 
   const paddySilos = storagePaddySilos;
@@ -635,27 +640,27 @@ function PlantPage() {
   const { data: paddyIntakes } = useQuery({
     queryKey: ["paddy-intakes-loaded-times"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("paddy_intakes")
           .select("id, paddy_silo_id, unload_completed_at, created_at")
           .not("paddy_silo_id", "is", null)
-          .order("unload_completed_at", { ascending: false })
-      ).data ?? [],
+          .order("unload_completed_at", { ascending: false }),
+      ),
   });
 
   const { data: productionRuns = [] } = useQuery({
     queryKey: ["production-runs-for-dryer-fallback"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("production_runs")
           .select(
             "id, paddy_silo_id, paddy_issued_for_production_id, paddy_issued_for_production!production_runs_paddy_issued_for_production_id_fkey(process, batch_id, paddy_batches(variety, batch_number))",
           )
           .not("paddy_silo_id", "is", null)
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
   });
 
   const paddySiloLoadedAtById = useMemo(() => {
@@ -677,34 +682,34 @@ function PlantPage() {
   const { data: dryers } = useQuery({
     queryKey: ["storage-dryers"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, quantity, capacity, activity_status, loading_started_at, loaded_at, loading_issue_id, loading_qty_qtl, loading_batti_id, loading_process, loading_variety, loading_started_by, loading_completed_by, drying_status, drying_qty, unloading_qty, drying_started_at, drying_completed_at, drying_session_id, dryer_operating_status",
           )
           .eq("type", "dryer")
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
 
   const { data: dryerRuns = [] } = useQuery({
     queryKey: ["dryer-runs"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dryer_runs")
           .select(
             "id, dryer_id, plant_batch_id, started_at, ended_at, run_number, batch_number, dried_plant_batch_id, lineage_key, target_duration_seconds, actual_duration_seconds",
           )
-          .order("started_at", { ascending: true })
-      ).data ?? [],
+          .order("started_at", { ascending: true }),
+      ),
   });
 
   const { data: dryerProcessHistory = [] } = useQuery({
     queryKey: ["storage-process-history-plant-dryers"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("process_cycle_history")
           .select(
@@ -712,8 +717,8 @@ function PlantPage() {
           )
           .eq("process_type", "dryer")
           .order("cycle_number", { ascending: true })
-          .order("started_at", { ascending: true })
-      ).data ?? [],
+          .order("started_at", { ascending: true }),
+      ),
     refetchInterval: 3000,
   });
 
@@ -761,11 +766,11 @@ function PlantPage() {
   const { data: dryerHoldingEntries = [] } = useQuery({
     queryKey: ["dryer-holding-entries-start"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dryer_holding_entries")
-          .select("id, dryer_id, plant_batch_id, quantity, status, transferred_at")
-      ).data ?? [],
+          .select("id, dryer_id, plant_batch_id, quantity, status, transferred_at"),
+      ),
     // Holdings are created and completed on the Issue to Dryer screen, so keep this fresh for START DRYER.
     refetchInterval: 5000,
   });
@@ -773,80 +778,80 @@ function PlantPage() {
   const { data: driedPlantBatches = [] } = useQuery({
     queryKey: ["dried-plant-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dried_plant_batches")
           .select(
             "id, dryer_id, dryer_run_id, batch_number, total_quantity, unloaded_quantity, remaining_quantity, process, variety, status, started_at, completed_at, transfer_pending_at",
           )
-          .order("batch_number")
-      ).data ?? [],
+          .order("batch_number"),
+      ),
   });
 
   const { data: driedBatchSources = [] } = useQuery({
     queryKey: ["dried-batch-sources"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dried_plant_batch_sources")
           .select("dried_plant_batch_id, plant_batch_id, source_quantity")
           .not("dried_plant_batch_id", "is", null)
-          .order("dried_plant_batch_id")
-      ).data ?? [],
+          .order("dried_plant_batch_id"),
+      ),
   });
 
   const { data: cookers } = useQuery({
     queryKey: ["storage-cookers"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, quantity, capacity, type, activity_status, loading_started_at, loaded_at, loading_qty_qtl, loading_process, loading_variety, drying_status, drying_qty, unloading_qty",
           )
           .eq("type", "cooker")
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
 
   // The other kinds a dryer may be unloaded into once Settings allows them.
   const { data: moreUnloadPlaces = [] } = useQuery({
     queryKey: ["storage-more-unload-places"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, quantity, capacity, type, activity_status, loading_started_at, loaded_at, loading_qty_qtl, loading_process, loading_variety, drying_status, drying_qty, unloading_qty",
           )
           .in("type", ["dryer", "boiler", "rice_silo", "final_rice_silo"])
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
     refetchInterval: 5000,
   });
 
   const { data: dryingEvents } = useQuery({
     queryKey: ["drying-events"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("drying_events")
           .select(
             "*, paddy_issued_for_production!drying_events_paddy_issued_for_production_id_fkey(issue_name, process, paddy_batches(batch_number, owner_name, owner_type, variety, paddy_intakes(lot_number)))",
           )
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
   });
 
   const { data: plantBatches = [] } = useQuery({
     queryKey: ["plant-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("plant_batches")
           .select("id, drying_session_id, plant_batch_number, process, variety, issued_quantity")
-          .order("plant_batch_number", { ascending: true })
-      ).data ?? [],
+          .order("plant_batch_number", { ascending: true }),
+      ),
   });
 
   // Query for active unload batches with their destinations
@@ -874,8 +879,7 @@ function PlantPage() {
         )
         .eq("status", "transfer_pending")
         .order("created_at", { ascending: false });
-      if (error) console.error("Error fetching active unload batches:", error);
-      return data ?? [];
+      return loadedRows({ data, error });
     },
   });
 
@@ -907,23 +911,22 @@ function PlantPage() {
         .order("completed_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(50);
-      if (error) console.error("Error fetching transferred unload batches:", error);
-      return data ?? [];
+      return loadedRows({ data, error });
     },
   });
 
   const { data: godowns } = useQuery({
     queryKey: ["storage-godowns"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_places")
           .select(
             "id, name, quantity, capacity, type, activity_status, loading_started_at, loaded_at, loading_qty_qtl, loading_process, loading_variety, drying_status, drying_qty, unloading_qty",
           )
           .in("type", ["godown", "godown_silos"])
-          .order("name")
-      ).data ?? [],
+          .order("name"),
+      ),
   });
 
   const plantBatchNumberBySessionId = useMemo(
@@ -1474,6 +1477,17 @@ function PlantPage() {
   const [batchNumberProblems, setBatchNumberProblems] = useState<Record<string, string>>({});
   const [batchNumberRetry, setBatchNumberRetry] = useState(0);
   const batchNumberInFlight = useRef<Set<string>>(new Set());
+  // Start/Stop Dryer and Transfer Complete: a second tap is ignored until the first is done.
+  const [dryerRunBusy, setDryerRunBusy] = useState<string[]>([]);
+  const runDryerSwitch = (dryerId: string, action: () => Promise<void>) =>
+    plantInFlight.run(`dryer-run:${dryerId}`, async () => {
+      setDryerRunBusy((current) => [...current, dryerId]);
+      try {
+        await action();
+      } finally {
+        setDryerRunBusy((current) => current.filter((id) => id !== dryerId));
+      }
+    });
 
   useEffect(() => {
     if (!dryingEvents || dryingEvents.length === 0) return;
@@ -1523,12 +1537,12 @@ function PlantPage() {
   const { data: dbAnalysisRecords } = useQuery({
     queryKey: ["analysis-records"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("analysis_records")
           .select("*")
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
   });
 
   // Sync database analysis records into local state
@@ -1633,7 +1647,7 @@ function PlantPage() {
 
   // Component for Plant Batch flip card in Unload workflow
   // Enhanced to display same information as DryerFlipCard
-  function UnloadDryerFlipCard({ dryer }: { dryer: any }) {
+  function UnloadDryerFlipCardBody({ dryer }: { dryer: any }) {
     const dryerId = String(dryer.id);
     const [flipped, setFlipped] = useState(() => unloadDryerFlipStateStore.get(dryerId) ?? false);
     useEffect(() => {
@@ -1834,7 +1848,7 @@ function PlantPage() {
             : []),
           ...activeEvents
             .map((event: any) =>
-              normalizeProcess(event.paddy_issued_for_production?.process || "raw rice"),
+              normalizeProcess(event.paddy_issued_for_production?.process || defaultProcessKey()),
             )
             .filter(Boolean),
           ...(directSessionMeta.process ? [normalizeProcess(directSessionMeta.process)] : []),
@@ -2506,8 +2520,19 @@ function PlantPage() {
       </div>
     );
   }
+  // The card reads this page's data, so its body lives here; the card itself is created
+  // once, so a refresh of the page updates it in place instead of building it again.
+  const unloadDryerFlipCardBody = useRef(UnloadDryerFlipCardBody);
+  unloadDryerFlipCardBody.current = UnloadDryerFlipCardBody;
+  const UnloadDryerFlipCard = useMemo(
+    () =>
+      function UnloadDryerFlipCard(props: { dryer: any }) {
+        return unloadDryerFlipCardBody.current(props);
+      },
+    [],
+  );
 
-  function DryerFlipCard({ dryer }: { dryer: any }) {
+  function DryerFlipCardBody({ dryer }: { dryer: any }) {
     const dryerId = String(dryer.id);
 
     // Read flipped state from global store, default to false
@@ -2731,7 +2756,7 @@ function PlantPage() {
             : []),
           ...activeEvents
             .map((event: any) =>
-              normalizeProcess(event.paddy_issued_for_production?.process || "raw rice"),
+              normalizeProcess(event.paddy_issued_for_production?.process || defaultProcessKey()),
             )
             .filter(Boolean),
           ...(directSessionMeta.process ? [normalizeProcess(directSessionMeta.process)] : []),
@@ -2863,45 +2888,48 @@ function PlantPage() {
                   className={`thumb-bar ${isRunning ? "bg-red-600 hover:bg-red-700" : "bg-green-600 hover:bg-green-700"}`}
                   variant={isRunning ? "destructive" : "default"}
                   data-no-card-flip="true"
-                  onClick={async (event) => {
+                  disabled={dryerRunBusy.includes(String(dryer.id))}
+                  onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
-                    try {
-                      const { data, error } = await supabase.rpc(
-                        isRunning ? "stop_dryer_run" : "start_dryer_run",
-                        isRunning
-                          ? { p_dryer_id: dryer.id }
-                          : { p_dryer_id: dryer.id, p_target_duration_seconds: null },
-                      );
-                      if (error) throw error;
-                      // The run times, the batch back and the unload preview all re-read now.
-                      void refreshLiveData(qc);
-                      const payload = Array.isArray(data) ? data[0] : data;
-                      if (payload?.run_number) {
-                        toast.success(
-                          t("{action} — Dry Run {run_number}", {
-                            action: isRunning ? "Dryer stopped" : "Dryer started",
-                            run_number: payload.run_number,
-                          }),
+                    void runDryerSwitch(String(dryer.id), async () => {
+                      try {
+                        const { data, error } = await supabase.rpc(
+                          isRunning ? "stop_dryer_run" : "start_dryer_run",
+                          isRunning
+                            ? { p_dryer_id: dryer.id }
+                            : { p_dryer_id: dryer.id, p_target_duration_seconds: null },
                         );
-                      } else {
-                        toast.success(isRunning ? "Dryer stopped" : "Dryer started");
+                        if (error) throw error;
+                        // The run times, the batch back and the unload preview all re-read now.
+                        void refreshLiveData(qc);
+                        const payload = Array.isArray(data) ? data[0] : data;
+                        if (payload?.run_number) {
+                          toast.success(
+                            t("{action} — Dry Run {run_number}", {
+                              action: isRunning ? t("Dryer stopped") : t("Dryer started"),
+                              run_number: payload.run_number,
+                            }),
+                          );
+                        } else {
+                          toast.success(isRunning ? t("Dryer stopped") : t("Dryer started"));
+                        }
+                      } catch (err) {
+                        const supabaseErr = (err as any)?.error || err;
+                        const message =
+                          supabaseErr?.message ||
+                          supabaseErr?.details ||
+                          String(err) ||
+                          "Failed to update dryer status";
+                        const fullError = `${message}${supabaseErr?.hint ? ` (${supabaseErr.hint})` : ""}`;
+                        console.error("START/STOP DRYER ERROR:", {
+                          error: err,
+                          supabaseError: supabaseErr,
+                          fullError,
+                        });
+                        toast.error(fullError);
                       }
-                    } catch (err) {
-                      const supabaseErr = (err as any)?.error || err;
-                      const message =
-                        supabaseErr?.message ||
-                        supabaseErr?.details ||
-                        String(err) ||
-                        "Failed to update dryer status";
-                      const fullError = `${message}${supabaseErr?.hint ? ` (${supabaseErr.hint})` : ""}`;
-                      console.error("START/STOP DRYER ERROR:", {
-                        error: err,
-                        supabaseError: supabaseErr,
-                        fullError,
-                      });
-                      toast.error(fullError);
-                    }
+                    });
                   }}
                 >
                   {isRunning ? "OFF DRYER" : "START DRYER"}
@@ -3366,6 +3394,17 @@ function PlantPage() {
       </div>
     );
   }
+  // The card reads this page's data, so its body lives here; the card itself is created
+  // once, so a refresh of the page updates it in place instead of building it again.
+  const dryerFlipCardBody = useRef(DryerFlipCardBody);
+  dryerFlipCardBody.current = DryerFlipCardBody;
+  const DryerFlipCard = useMemo(
+    () =>
+      function DryerFlipCard(props: { dryer: any }) {
+        return dryerFlipCardBody.current(props);
+      },
+    [],
+  );
 
   useEffect(() => {
     if (!holdingDryers.length) {
@@ -3383,7 +3422,7 @@ function PlantPage() {
 
   const { data: godownLotInventory } = useQuery({
     queryKey: ["godown-lot-inventory"],
-    queryFn: async () => (await supabase.from("godown_lot_inventory").select("*")).data ?? [],
+    queryFn: async () => loadedRows(await supabase.from("godown_lot_inventory").select("*")),
   });
 
   const paddySiloNameById = useMemo(
@@ -3439,7 +3478,7 @@ function PlantPage() {
         };
         const process = e.paddy_issued_for_production?.process
           ? normalizeProcess(e.paddy_issued_for_production.process)
-          : "raw rice";
+          : defaultProcessKey();
         const variety = e.paddy_issued_for_production?.paddy_batches?.variety || "—";
         existing.processes.add(process);
         if (variety) existing.varieties.add(variety);
@@ -3573,7 +3612,7 @@ function PlantPage() {
       }
     },
     onError: (e: any) => {
-      toast.error(e.message || "Failed to save analysis");
+      toast.error(e.message || t("Failed to save analysis"));
     },
   });
 
@@ -3718,7 +3757,7 @@ function PlantPage() {
       }
     },
     onError: (e: any) => {
-      toast.error(e.message || "Failed to save analysis");
+      toast.error(e.message || t("Failed to save analysis"));
     },
   });
 
@@ -3735,215 +3774,7 @@ function PlantPage() {
       qc.invalidateQueries({ queryKey: ["storage-dryers"], refetchType: "all" });
     },
     onError: (e: any) => {
-      toast.error(e.message || "Failed to start drying run");
-    },
-  });
-
-  const unloadToSilo = useMutation({
-    mutationFn: async ({ driedBatchId, allocations }: any) => {
-      const resolvedAllocations = Array.isArray(allocations)
-        ? allocations.filter((item: any) => item && item.targetSilo)
-        : [];
-      if (resolvedAllocations.length === 0) {
-        throw new Error(t("Select at least one unload destination"));
-      }
-
-      // Get the dried plant batch
-      const { data: batchData, error: batchError } = await supabase
-        .from("dried_plant_batches")
-        .select("id, total_quantity, unloaded_quantity, remaining_quantity")
-        .eq("id", driedBatchId)
-        .single();
-      if (batchError) throw batchError;
-      if (!batchData) throw new Error(t("Dried plant batch not found"));
-
-      const sourceBatchQty = Number(
-        batchData.remaining_quantity ??
-          batchData.total_quantity - (batchData.unloaded_quantity || 0),
-      );
-      const totalAllocatedQty = resolvedAllocations.reduce(
-        (sum: number, item: any) => sum + Number(item.qty || 0),
-        0,
-      );
-      if (totalAllocatedQty > sourceBatchQty + 0.0001) {
-        throw new Error(t("Allocated quantity cannot exceed the batch total"));
-      }
-
-      // Get the dryer from the first dried run
-      const { data: runData, error: runError } = await supabase
-        .from("dryer_runs")
-        .select("dryer_id")
-        .eq("dried_plant_batch_id", driedBatchId)
-        .limit(1)
-        .single();
-      if (runError && runError.code !== "PGRST116") throw runError; // PGRST116 is no rows found
-
-      const dryerId = runData?.dryer_id ?? null;
-
-      // Get source plant batches for process/variety info
-      const { data: sourceData, error: sourceError } = await supabase
-        .from("dried_plant_batch_sources")
-        .select("plant_batch_id, source_quantity")
-        .eq("dried_plant_batch_id", driedBatchId);
-      if (sourceError) throw sourceError;
-
-      // Get first source batch for process/variety
-      let processType = null;
-      let lotNumber = "—";
-      if (sourceData && sourceData.length > 0) {
-        const firstSourceId = sourceData[0].plant_batch_id;
-        const { data: plantBatchData } = await supabase
-          .from("plant_batches")
-          .select("drying_session_id")
-          .eq("id", firstSourceId)
-          .single();
-
-        if (plantBatchData?.drying_session_id) {
-          const { data: eventData } = await supabase
-            .from("drying_events")
-            .select(
-              "paddy_issued_for_production_id, paddy_issued_for_production!drying_events_paddy_issued_for_production_id_fkey(process, paddy_batches(paddy_intakes(lot_number)))",
-            )
-            .eq("drying_session_id", plantBatchData.drying_session_id)
-            .limit(1)
-            .single();
-
-          if (eventData) {
-            processType = eventData.paddy_issued_for_production?.process ?? null;
-            lotNumber =
-              eventData.paddy_issued_for_production?.paddy_batches?.paddy_intakes?.lot_number ||
-              "—";
-          }
-        }
-      }
-
-      const now = new Date().toISOString();
-
-      for (const allocation of resolvedAllocations) {
-        const targetSilo = allocation.targetSilo;
-        const qty = Number(allocation.qty || 0);
-        if (!targetSilo || qty <= 0) continue;
-
-        const targetResult = await supabase
-          .from("storage_places")
-          .select("quantity, capacity, type")
-          .eq("id", targetSilo)
-          .maybeSingle();
-        if (targetResult.error) throw targetResult.error;
-        const currentQty = Number(targetResult.data?.quantity ?? 0);
-        const targetCapacity = targetResult.data?.capacity;
-        const targetType = targetResult.data?.type;
-        const isGodown = isGodownKind(targetType);
-        if (targetCapacity != null && currentQty + qty > Number(targetCapacity)) {
-          throw new Error(
-            t("Target does not have enough remaining capacity to unload this quantity"),
-          );
-        }
-
-        const { error: updateSiloError } = await supabase
-          .from("storage_places")
-          .update({ quantity: currentQty + qty })
-          .eq("id", targetSilo);
-        if (updateSiloError) throw updateSiloError;
-
-        if (dryerId) {
-          const dryerResult = await supabase
-            .from("storage_places")
-            .select("quantity")
-            .eq("id", dryerId)
-            .maybeSingle();
-          if (dryerResult.error) throw dryerResult.error;
-          const dryerQty = Number(dryerResult.data?.quantity ?? 0);
-          const { error: updateDryerError } = await supabase
-            .from("storage_places")
-            .update({ quantity: Math.max(0, dryerQty - qty) })
-            .eq("id", dryerId);
-          if (updateDryerError) throw updateDryerError;
-        }
-
-        if (isGodown) {
-          const newLotNumber = (allocation.lotNumber || lotNumber || "").trim() || lotNumber || "—";
-          const { data: newLotData, error: newLotError } = await supabase
-            .from("godown_lot_inventory")
-            .select("id, quantity_qtl")
-            .eq("godown_id", targetSilo)
-            .eq("lot_number", newLotNumber)
-            .maybeSingle();
-          if (newLotError) throw newLotError;
-
-          if (newLotData) {
-            const updatedQty = Number(newLotData.quantity_qtl) + qty;
-            const { error: updateNewError } = await supabase
-              .from("godown_lot_inventory")
-              .update({ quantity_qtl: updatedQty, updated_at: now })
-              .eq("id", newLotData.id);
-            if (updateNewError) throw updateNewError;
-          } else {
-            const { error: insertError } = await supabase.from("godown_lot_inventory").insert({
-              godown_id: targetSilo,
-              lot_number: newLotNumber,
-              quantity_qtl: qty,
-            });
-            if (insertError) throw insertError;
-          }
-        }
-
-        // Record the unload as a drying event for traceability
-        const { error: insertRowError } = await supabase.from("drying_events").insert({
-          dryer_id: dryerId,
-          paddy_silo_id: null,
-          unload_silo_id: targetSilo,
-          qty,
-          status: "unloaded",
-          created_at: now,
-          unloaded_at: now,
-        });
-        if (insertRowError) throw insertRowError;
-      }
-
-      // Update dried plant batch unloaded quantity
-      const newUnloadedQty = Number(batchData.unloaded_quantity || 0) + totalAllocatedQty;
-      const { error: updateBatchError } = await supabase
-        .from("dried_plant_batches")
-        .update({
-          unloaded_quantity: newUnloadedQty,
-          remaining_quantity: Math.max(0, sourceBatchQty - totalAllocatedQty),
-        })
-        .eq("id", driedBatchId);
-      if (updateBatchError) throw updateBatchError;
-    },
-    onSuccess: (_, variables) => {
-      toast.success(t("Dryer unload recorded successfully"));
-      qc.invalidateQueries({ queryKey: ["drying-events"] });
-      qc.invalidateQueries({ queryKey: ["dried-plant-batches"] });
-      qc.invalidateQueries({ queryKey: ["storage-places"] });
-      qc.invalidateQueries({ queryKey: ["storage-dryers"] });
-      qc.invalidateQueries({ queryKey: ["plant-issued"] });
-      setUnloadTargets((current) => {
-        const next = { ...current };
-        delete next[variables.driedBatchId];
-        return next;
-      });
-      setUnloadTargetQuantities((current) => {
-        const next = { ...current };
-        delete next[variables.driedBatchId];
-        return next;
-      });
-      setUnloadLotNumbers((current) => {
-        const next = { ...current };
-        delete next[variables.driedBatchId];
-        return next;
-      });
-      setUnloadErrors((current) => {
-        const next = { ...current };
-        delete next[variables.driedBatchId];
-        return next;
-      });
-    },
-    onError: (error: any, variables: any) => {
-      const message = error?.message || "Failed to unload dryer";
-      toast.error(message);
-      setUnloadErrors((current) => ({ ...current, [variables.driedBatchId]: message }));
+      toast.error(e.message || t("Failed to start drying run"));
     },
   });
 
@@ -3999,7 +3830,7 @@ function PlantPage() {
       qc.invalidateQueries({ queryKey: ["storage-godowns"] });
     },
     onError: (error: any) => {
-      toast.error(error?.message || "Failed to start unload batch");
+      toast.error(error?.message || t("Failed to start unload batch"));
     },
   });
 
@@ -4026,7 +3857,7 @@ function PlantPage() {
       qc.invalidateQueries({ queryKey: ["drying-events"] });
     },
     onError: (error: any) => {
-      toast.error(error?.message || "Failed to complete unload batch");
+      toast.error(error?.message || t("Failed to complete unload batch"));
     },
   });
 
@@ -4048,168 +3879,7 @@ function PlantPage() {
       qc.invalidateQueries({ queryKey: ["storage-godowns"] });
     },
     onError: (error: any) => {
-      toast.error(error?.message || "Failed to cancel unload");
-    },
-  });
-
-  const unloadCooker = useMutation({
-    mutationFn: async ({ sourceCookerId, targetId, qty }: any) => {
-      const qtyValue = Number(qty);
-      if (!qtyValue || qtyValue <= 0) {
-        throw new Error(t("Quantity must be greater than zero"));
-      }
-
-      const sourceResult = await supabase
-        .from("storage_places")
-        .select("quantity")
-        .eq("id", sourceCookerId)
-        .maybeSingle();
-      if (sourceResult.error) throw sourceResult.error;
-      const sourceQty = Number(sourceResult.data?.quantity ?? 0);
-      if (qtyValue > sourceQty) {
-        throw new Error(t("Selected cooker does not have enough quantity to unload"));
-      }
-
-      const targetResult = await supabase
-        .from("storage_places")
-        .select("quantity, capacity, type")
-        .eq("id", targetId)
-        .maybeSingle();
-      if (targetResult.error) throw targetResult.error;
-      const targetQty = Number(targetResult.data?.quantity ?? 0);
-      const targetCapacity = targetResult.data?.capacity;
-      const targetType = targetResult.data?.type;
-
-      if (targetCapacity != null && targetQty + qtyValue > Number(targetCapacity)) {
-        throw new Error(t("Selected destination does not have enough remaining capacity"));
-      }
-
-      const { error: updateSourceError } = await supabase
-        .from("storage_places")
-        .update({ quantity: Math.max(0, sourceQty - qtyValue) })
-        .eq("id", sourceCookerId);
-      if (updateSourceError) throw updateSourceError;
-
-      const { error: updateTargetError } = await supabase
-        .from("storage_places")
-        .update({ quantity: targetQty + qtyValue })
-        .eq("id", targetId);
-      if (updateTargetError) throw updateTargetError;
-
-      const sourceEventsResult = await supabase
-        .from("drying_events")
-        .select(
-          "id, qty, issued_group_key, paddy_issued_for_production_id, paddy_issued_for_production!drying_events_paddy_issued_for_production_id_fkey(issue_name, process, paddy_batches(id, variety, paddy_intakes(lot_number)))",
-        )
-        .eq("status", "unloaded")
-        .eq("unload_silo_id", sourceCookerId)
-        .order("unloaded_at", { ascending: true });
-      if (sourceEventsResult.error) throw sourceEventsResult.error;
-
-      const rows: Array<any> = [];
-      let remainingUnload = qtyValue;
-      for (const event of sourceEventsResult.data ?? []) {
-        if (remainingUnload <= 0) break;
-        const availableQty = Number(event.qty || 0);
-        if (availableQty <= 0) continue;
-
-        const take = Math.min(availableQty, remainingUnload);
-        rows.push({
-          dryer_id: targetType === "dryer" ? targetId : null,
-          paddy_silo_id:
-            targetType === "paddy_silo" ||
-            targetType === "mill_paddy_silo" ||
-            targetType === "cooker"
-              ? null
-              : null,
-          unload_silo_id:
-            targetType === "paddy_silo" ||
-            targetType === "mill_paddy_silo" ||
-            targetType === "cooker"
-              ? targetId
-              : null,
-          qty: take,
-          status: targetType === "dryer" ? "issued" : "unloaded",
-          created_at: new Date().toISOString(),
-          unloaded_at: targetType === "dryer" ? null : new Date().toISOString(),
-          issued_group_key:
-            event.issued_group_key || event.paddy_issued_for_production?.issue_name || null,
-          paddy_issued_for_production_id: event.paddy_issued_for_production_id,
-        });
-        remainingUnload -= take;
-      }
-
-      if (remainingUnload > 0) {
-        throw new Error(
-          t("Selected cooker does not have enough identified batch records to unload"),
-        );
-      }
-
-      if (rows.length > 0) {
-        const { error: insertUnloadError } = await supabase.from("drying_events").insert(rows);
-        if (insertUnloadError) throw insertUnloadError;
-      }
-    },
-    onSuccess: (_, variables) => {
-      const sourceCookerId = String(variables.sourceCookerId);
-      const targetId = String(variables.targetId);
-      const qtyValue = Number(variables.qty || 0);
-
-      qc.setQueryData(["storage-cookers"], (current: any[] = []) =>
-        current.map((cooker: any) => {
-          const cookerId = String(cooker.id);
-          if (cookerId === sourceCookerId) {
-            return { ...cooker, quantity: Math.max(0, Number(cooker.quantity || 0) - qtyValue) };
-          }
-          if (cookerId === targetId) {
-            return { ...cooker, quantity: Number(cooker.quantity || 0) + qtyValue };
-          }
-          return cooker;
-        }),
-      );
-
-      qc.setQueryData(["storage-places"], (current: any[] = []) =>
-        current.map((place: any) => {
-          const placeId = String(place.id);
-          if (placeId === sourceCookerId) {
-            return { ...place, quantity: Math.max(0, Number(place.quantity || 0) - qtyValue) };
-          }
-          if (placeId === targetId) {
-            return { ...place, quantity: Number(place.quantity || 0) + qtyValue };
-          }
-          return place;
-        }),
-      );
-
-      qc.setQueryData(["storage-places-mill"], (current: any[] = []) =>
-        current.map((place: any) => {
-          const placeId = String(place.id);
-          if (placeId === sourceCookerId) {
-            return { ...place, quantity: Math.max(0, Number(place.quantity || 0) - qtyValue) };
-          }
-          if (placeId === targetId) {
-            return { ...place, quantity: Number(place.quantity || 0) + qtyValue };
-          }
-          return place;
-        }),
-      );
-
-      toast.success(t("Cooker unloaded successfully"));
-      qc.invalidateQueries({ queryKey: ["storage-places"] });
-      qc.invalidateQueries({ queryKey: ["storage-places-mill"] });
-      qc.invalidateQueries({ queryKey: ["storage-cookers"] });
-      qc.invalidateQueries({ queryKey: ["storage-dryers"] });
-      qc.invalidateQueries({ queryKey: ["drying-events"] });
-      setCookerUnloadTargets((current) => ({ ...current, [sourceCookerId]: "" }));
-      setCookerUnloadQty((current) => ({ ...current, [sourceCookerId]: "" }));
-      setCookerUnloadErrors((current) => {
-        const next = { ...current };
-        delete next[sourceCookerId];
-        return next;
-      });
-    },
-    onError: (e: any) => {
-      toast.error(e.message || "Failed to unload cooker");
+      toast.error(error?.message || t("Failed to cancel unload"));
     },
   });
 
@@ -4736,7 +4406,7 @@ function PlantPage() {
           batchMap.set(key, {
             key,
             issueBatchName: normalizeIssueName(item.issue_name),
-            process: sentenceCaseProcess(item.process || "raw rice"),
+            process: sentenceCaseProcess(item.process || defaultProcessKey()),
             lot: formatLot(item),
             variety: item.paddy_batches?.variety || "—",
             remainingQty: 0,
@@ -4789,57 +4459,6 @@ function PlantPage() {
   const [selectedCookerDestinationCategory, setSelectedCookerDestinationCategory] = useState<
     "paddy" | "mill_paddy" | "godown" | "cooker" | "dryer"
   >("cooker");
-
-  const handleCookerUnload = (cooker: any) => {
-    const sourceId = cooker.id;
-    const targetId = cookerUnloadTargets[sourceId];
-    const qtyValue = Number(cookerUnloadQty[sourceId] || 0);
-    const errors: Record<string, string> = {};
-
-    if (!targetId) {
-      errors[sourceId] = "Select a destination";
-    } else if (!qtyValue || qtyValue <= 0) {
-      errors[sourceId] = "Enter a positive quantity";
-    } else if (qtyValue > Number(cooker.quantity || 0)) {
-      errors[sourceId] = "Quantity exceeds cooker fill";
-    } else {
-      const target = [
-        ...(paddySilos || []),
-        ...(dryers || []),
-        ...(godowns || []),
-        ...(cookers || []),
-      ].find((item: any) => String(item.id) === String(targetId));
-      if (!target) {
-        errors[sourceId] = "Selected destination is invalid";
-      } else if (
-        target.capacity != null &&
-        Number(target.quantity || 0) + qtyValue > Number(target.capacity)
-      ) {
-        errors[sourceId] = "Destination does not have enough remaining capacity";
-      }
-    }
-
-    if (errors[sourceId]) {
-      setCookerUnloadErrors((current) => ({ ...current, ...errors }));
-      return;
-    }
-
-    setCookerUnloadErrors((current) => {
-      const next = { ...current };
-      delete next[sourceId];
-      return next;
-    });
-
-    unloadCooker.mutate(
-      { sourceCookerId: sourceId, targetId, qty: qtyValue },
-      {
-        onSuccess: () => {
-          setCookerUnloadTargets((current) => ({ ...current, [sourceId]: "" }));
-          setCookerUnloadQty((current) => ({ ...current, [sourceId]: "" }));
-        },
-      },
-    );
-  };
 
   const grouped = useMemo(() => {
     const map = new Map<string, any>();
@@ -5090,7 +4709,11 @@ function PlantPage() {
                       variant="outline"
                       disabled={cancelUnloadBatch.isPending || completeUnloadBatch.isPending}
                       onClick={() =>
-                        cancelUnloadBatch.mutate({ activeUnloadBatchId: activeBatch.id })
+                        void plantInFlight.run(`unload:${activeBatch.id}`, () =>
+                          cancelUnloadBatch
+                            .mutateAsync({ activeUnloadBatchId: activeBatch.id })
+                            .catch(() => undefined),
+                        )
                       }
                     >
                       {cancelUnloadBatch.isPending ? t("Cancelling…") : t("Cancel")}
@@ -5099,7 +4722,11 @@ function PlantPage() {
                       className="h-10 flex-1 bg-green-600 hover:bg-green-700 thumb-bar"
                       disabled={completeUnloadBatch.isPending || cancelUnloadBatch.isPending}
                       onClick={() =>
-                        completeUnloadBatch.mutate({ activeUnloadBatchId: activeBatch.id })
+                        void plantInFlight.run(`unload:${activeBatch.id}`, () =>
+                          completeUnloadBatch
+                            .mutateAsync({ activeUnloadBatchId: activeBatch.id })
+                            .catch(() => undefined),
+                        )
                       }
                     >
                       {completeUnloadBatch.isPending ? t("Completing…") : t("TRANSFER COMPLETE")}
@@ -6351,7 +5978,9 @@ function PlantPage() {
                                         return true;
                                       })
                                       .catch((err) => {
-                                        toast.error(err?.message || "Failed to start unload batch");
+                                        toast.error(
+                                          err?.message || t("Failed to start unload batch"),
+                                        );
                                         return false;
                                       }),
                                 ),
@@ -6364,7 +5993,7 @@ function PlantPage() {
                               startUnloadBatch.isPending
                             }
                           >
-                            {startUnloadBatch.isPending ? "Starting Unload…" : "START UNLOAD"}
+                            {startUnloadBatch.isPending ? t("Starting Unload…") : t("START UNLOAD")}
                           </Button>
                         )}
                       </div>
