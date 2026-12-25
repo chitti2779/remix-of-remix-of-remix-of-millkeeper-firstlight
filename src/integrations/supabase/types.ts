@@ -5746,9 +5746,14 @@ export type Database = {
           started_at: string
         }[]
       }
+      storage_place_reserved: { Args: { p_place_id: string }; Returns: number }
       take_from_godown_lots: {
         Args: { p_godown_id: string; p_quantity: number }
         Returns: undefined
+      }
+      take_stock_out_of_storage: {
+        Args: { p_lots: Json; p_remarks?: string; p_source_id: string }
+        Returns: number
       }
       take_transfer_adjustments: {
         Args: {

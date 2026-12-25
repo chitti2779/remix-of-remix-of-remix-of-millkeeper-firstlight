@@ -91,8 +91,25 @@ import { TransferAdjustmentsEditor } from "@/components/transfer-adjustments";
 import {
   adjustmentPayload,
   adjustmentsError,
+  receivedQuantity,
   type AdjustmentEntry,
 } from "@/lib/transfer-adjustments";
+
+/**
+ * The rows of a list the screen reads. A list that could not be read says so instead of
+ * looking like an empty one.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- this screen reads loosely typed rows
+function loadedRows(result: { data: any[] | null; error: unknown }): any[] {
+  if (result.error) {
+    console.error("Silos could not load a list:", result.error);
+    toast.error("Some stock records could not be loaded. The figures shown may be incomplete.", {
+      id: "silos-load-failed",
+    });
+    throw result.error;
+  }
+  return result.data ?? [];
+}
 import {
   isGodownKind,
   isRiceKind,
@@ -909,46 +926,15 @@ function Page() {
         return `${t("Issued to the mill as")} ${created?.batch_number ?? ""}. ${t("Choose where its rice is stored in Mill, Going to mill.")}`;
       }
 
-      if (sourceSilo.type === "rice_silo") {
-        if (String(destinationId || "").trim() === "")
-          throw new Error(t("Select a destination rice silo for transfer"));
-        const { data: destinationData, error: destinationError } = await supabase
-          .from("storage_places")
-          .select("quantity, capacity")
-          .eq("id", destinationId)
-          .maybeSingle();
-        if (destinationError) throw destinationError;
-        const destinationQty = Number(destinationData?.quantity ?? 0);
-        const destinationCapacity = destinationData?.capacity;
-        if (destinationCapacity != null && destinationQty + qtyValue > Number(destinationCapacity))
-          throw new Error(t("Destination silo does not have enough remaining capacity"));
-
-        const { error: sourceError } = await supabase
-          .from("storage_places")
-          .update({ quantity: Math.max(0, sourceCurrentQty - qtyValue) })
-          .eq("id", sourceId);
-        if (sourceError) throw sourceError;
-        const { error: destinationError2 } = await supabase
-          .from("storage_places")
-          .update({ quantity: destinationQty + qtyValue })
-          .eq("id", destinationId);
-        if (destinationError2) throw destinationError2;
-        if (remarks) {
-          await supabase.from("storage_places").update({ remarks: remarks }).eq("id", sourceId);
-        }
-        return;
-      }
-
       if (sourceSilo.type === "final_rice_silo") {
-        const { error: sourceError } = await supabase
-          .from("storage_places")
-          .update({ quantity: Math.max(0, sourceCurrentQty - qtyValue) })
-          .eq("id", sourceId);
-        if (sourceError) throw sourceError;
-        if (remarks) {
-          await supabase.from("storage_places").update({ remarks: remarks }).eq("id", sourceId);
-        }
-        return;
+        // Out of stock, no destination: checked, recorded and taken off in one database step.
+        const { error } = await supabase.rpc("take_stock_out_of_storage", {
+          p_source_id: sourceId,
+          p_lots: storageMoveLots(storageEntries(sourceSilo, records), qtyValue),
+          p_remarks: remarks || null,
+        });
+        if (error) throw error;
+        return t("Taken out of stock.");
       }
 
       throw new Error(t("This silo type does not support unload transfers yet"));
@@ -982,93 +968,97 @@ function Page() {
   const { data: issued } = useQuery({
     queryKey: ["silos-issued"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("paddy_issued_for_production")
           .select(
             "id, issue_name, process, issued_at, paddy_batches(id, batch_number, owner_name, owner_type, variety, paddy_intakes(lot_number)), production_runs!paddy_issued_for_production_id(paddy_used_qtl, created_at, paddy_silo_id)",
           )
-          .order("issued_at", { ascending: false })
-      ).data ?? [],
+          .order("issued_at", { ascending: false }),
+      ),
   });
 
   const { data: productionRuns } = useQuery({
     queryKey: ["silos-production-runs"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("production_runs")
           .select(
             "id, created_at, run_date, rice_qtl, paddy_used_qtl, rice_silo_id, batch_id, paddy_batches(batch_number, owner_name, variety, paddy_intakes(lot_number))), paddy_issued_for_production!paddy_issued_for_production_id(issue_name, process, issued_at)",
           )
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
   });
 
   const { data: riceSales } = useQuery({
     queryKey: ["silos-rice-sales"],
     queryFn: async () =>
-      (await supabase.from("rice_sales").select("production_run_id, quantity")).data ?? [],
+      loadedRows(await supabase.from("rice_sales").select("production_run_id, quantity")),
   });
 
   const { data: polishingRuns } = useQuery({
     queryKey: ["silos-polishing-runs"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("polishing_runs")
           .select(
             "id, production_run_id, input_rice_qty, output_polished_rice_qty, rice_silo_id, process",
-          )
-      ).data ?? [],
+          ),
+      ),
   });
 
   const { data: finalRiceDestinations } = useQuery({
     queryKey: ["silos-final-rice-destinations"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("polishing_batch_destinations")
           .select(
             "id, final_rice_silo_id, quantity_qtl, remaining_qty_qtl, sequence_no, polishing_batch_id(id, status, batch_number, completed_at, rice_batch_id(id, variety, process))",
-          )
-      ).data ?? [],
+          ),
+      ),
   });
 
   const { data: dryingEvents } = useQuery({
     queryKey: ["silos-drying-events"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("drying_events")
           .select(
             "id, qty, status, dryer_id, paddy_silo_id, unload_silo_id, plant_batch_id, drying_session_id, dried_plant_batch_id, cooked_plant_batch_id, paddy_issued_for_production_id, dried_plant_batches(batch_number), created_at, unloaded_at, process, variety, process_done, rice_stage, issued_group_key, paddy_issued_for_production!drying_events_paddy_issued_for_production_id_fkey(issue_name, process, paddy_batches(batch_number, owner_name, variety, paddy_intakes(lot_number)))",
           )
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("created_at", { ascending: false }),
+      ),
   });
 
   const { data: plantBatches = [] } = useQuery({
     queryKey: ["silos-plant-batches"],
     queryFn: async () =>
-      (await supabase.from("plant_batches").select("id, paddy_batch_id")).data ?? [],
+      loadedRows(await supabase.from("plant_batches").select("id, paddy_batch_id")),
   });
 
   const { data: driedBatchSources = [] } = useQuery({
     queryKey: ["silos-dried-batch-sources"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dried_plant_batch_sources")
-          .select("dried_plant_batch_id, plant_batch_id")
-      ).data ?? [],
+          .select("dried_plant_batch_id, plant_batch_id"),
+      ),
   });
 
   const { data: plantBatchAnalyses = [] } = useQuery({
     queryKey: ["silos-plant-batch-analyses"],
     queryFn: async () =>
-      (await supabase.from("analysis_records").select("*").order("created_at", { ascending: true }))
-        .data ?? [],
+      loadedRows(
+        await supabase
+          .from("analysis_records")
+          .select("*")
+          .order("created_at", { ascending: true }),
+      ),
   });
 
   const { data: activeUnloadBatches = [] } = useQuery({
@@ -1092,32 +1082,32 @@ function Page() {
   const { data: dryerRuns = [] } = useQuery({
     queryKey: ["silos-dryer-runs"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dryer_runs")
           .select(
             "id, dryer_id, started_at, ended_at, dried_plant_batch_id, target_duration_seconds",
           )
-          .order("started_at", { ascending: true })
-      ).data ?? [],
+          .order("started_at", { ascending: true }),
+      ),
     refetchInterval: 3000,
   });
 
   const { data: driedPlantBatches = [] } = useQuery({
     queryKey: ["silos-dried-plant-batches"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("dried_plant_batches")
           .select("id, dryer_id, total_quantity, unloaded_quantity, remaining_quantity")
-          .order("batch_number")
-      ).data ?? [],
+          .order("batch_number"),
+      ),
   });
 
   const { data: cookerOperations = [] } = useQuery({
     queryKey: ["silos-cooker-operations"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("cooker_operations")
           .select(
@@ -1125,8 +1115,8 @@ function Page() {
           )
           .in("status", ["issued", "cooking", "completed", "unloading", "unloaded"])
           .not("transfer_completed_at", "is", null)
-          .order("issued_at", { ascending: false })
-      ).data ?? [],
+          .order("issued_at", { ascending: false }),
+      ),
     refetchInterval: 3000,
   });
 
@@ -1134,15 +1124,15 @@ function Page() {
   const { data: cookerHoldings = [] } = useQuery({
     queryKey: ["silos-cooker-holdings"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("cooker_holding_entries")
           .select(
             "id, cooker_id, plant_batch_id, quantity, status, entered_at, transferred_at, plant_batches(plant_batch_number, process, variety)",
           )
           .order("entered_at", { ascending: false })
-          .limit(1000)
-      ).data ?? [],
+          .limit(1000),
+      ),
     refetchInterval: 5000,
   });
   const machineHistory = (machine: { id: unknown; type: unknown }) =>
@@ -1165,28 +1155,28 @@ function Page() {
   const { data: cookerUnloadEvents = [] } = useQuery({
     queryKey: ["silos-cooker-unload-events"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_activity_events")
           .select("physical_place_id, event_type, workflow_id, quantity, event_at, metadata")
           .eq("workflow_type", "cooker_unload")
           .eq("event_type", "loaded")
-          .order("event_at", { ascending: true })
-      ).data ?? [],
+          .order("event_at", { ascending: true }),
+      ),
     refetchInterval: 3000,
   });
 
   const { data: dryerUnloadActivityEvents = [] } = useQuery({
     queryKey: ["silos-dryer-unload-activity-events"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("storage_activity_events")
           .select("physical_place_id, workflow_id, quantity, event_at, metadata")
           .eq("workflow_type", "dryer_unload")
           .eq("event_type", "loaded")
-          .order("event_at", { ascending: true })
-      ).data ?? [],
+          .order("event_at", { ascending: true }),
+      ),
     refetchInterval: 3000,
   });
 
@@ -1209,15 +1199,15 @@ function Page() {
   const { data: processCycleHistory = [] } = useQuery({
     queryKey: ["silos-process-cycle-history"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("process_cycle_history")
           .select(
             "lineage_key, cycle_number, process_type, process_name, cooker_run_id, started_at, ended_at",
           )
           .order("cycle_number", { ascending: true })
-          .order("started_at", { ascending: true })
-      ).data ?? [],
+          .order("started_at", { ascending: true }),
+      ),
     refetchInterval: 3000,
   });
 
@@ -1533,11 +1523,11 @@ function Page() {
   const { data: godownLotInventory } = useQuery({
     queryKey: ["silos-godown-lot-inventory"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("godown_lot_inventory")
-          .select("id, godown_id, lot_number, quantity_qtl, updated_at, product, variety")
-      ).data ?? [],
+          .select("id, godown_id, lot_number, quantity_qtl, updated_at, product, variety"),
+      ),
   });
 
   const silosWithDerivedQty = useMemo(() => {
@@ -1695,10 +1685,17 @@ function Page() {
     source: transferSourceSilo
       ? { name: transferSourceSilo.name, quantity: Number(transferSourceSilo.quantity || 0) }
       : null,
-    destination:
-      transferDestinationSilo && !transferTakesAdjustments
-        ? { name: transferDestinationSilo.name, room: roomLeft(transferDestinationSilo) }
-        : null,
+    destination: transferDestinationSilo
+      ? { name: transferDestinationSilo.name, room: roomLeft(transferDestinationSilo) }
+      : null,
+    arriving:
+      transferDestinationSilo && transferTakesAdjustments
+        ? receivedQuantity(
+            Number(transferQuantity || 0),
+            transferAdjustments,
+            String(transferDestinationSilo.id),
+          )
+        : undefined,
   });
   const submitTransfer = (muteRoute = false) => {
     if (!transferSourceId) return;
@@ -2192,15 +2189,15 @@ function Page() {
     queryKey: ["silos-place-activity", activityPlaceId],
     enabled: Boolean(activityPlaceId),
     queryFn: async () =>
-      ((
+      loadedRows(
         await supabase
           .from("storage_activity_events")
           .select("event_type, event_at, workflow_id, quantity")
           .eq("physical_place_id", activityPlaceId)
           .in("event_type", ["loading_started", "loaded", "unloading_started", "unloaded"])
           .order("event_at", { ascending: false })
-          .limit(1000)
-      ).data ?? []) as PlaceActivity[],
+          .limit(1000),
+      ) as PlaceActivity[],
     refetchInterval: 15000,
   });
 

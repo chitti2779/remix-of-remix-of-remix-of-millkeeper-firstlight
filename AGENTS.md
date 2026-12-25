@@ -48,3 +48,4 @@ use the editor.
 - Issue to Production: non-paddy silos get a `drying_events` arrival, machines a holding entry.
 - Sales/Issue to Production places: `usePlacePick()`.
 - Godown details for a movement are passed as `godownArrivals.plans(...)` rows to the database function that starts it (`start_dryer_unloads`, `start_cooker_unload`, `start_issue_to_production`, `complete_paddy_intake`, `move_stock_with_godown_plans`, `complete_mill_batch_with_godown_plans`), never saved first from the browser; a place's Loading/Unloading/Holding status is set only by database functions. Why: a refused movement must leave nothing behind, and a browser write overwrote loads still on their way.
+- The browser never writes `storage_places.quantity`; stock leaving with no destination uses `take_stock_out_of_storage`, and every source check subtracts `storage_place_reserved` (issues waiting for Transfer Complete). Why: a direct edit skips the lock, the record and the staff check.

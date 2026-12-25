@@ -122,3 +122,18 @@ Checked by clicking in the preview on 25 Dec 2026: silo over-issue blocked, Silo
 - Left as is: the Cooker loading record does not name the machine in the older movement list; the newer movement record does.
 - [ ] Cancel button on a waiting Cooker/Boiler issue not clicked in the app (its database step was tried).
 - This copy (remix) starts with no places, processes, Settings lists or stock.
+
+## Silos audit fixes (25 Dec 2026)
+
+- [x] Storage transfer counts loads on their way into the destination, and grain waiting for Transfer Complete is not free to move, sell or issue to the mill.
+- [x] Several lots with a deduction or addition add up exactly to what the destination receives.
+- [x] Final Rice Silo "Out of stock" is one database step (`take_stock_out_of_storage`); the unused browser-side rice silo transfer is removed.
+- [x] Silos transfer shows the room error before Confirm, also with deductions and additions.
+- [x] A second tap during a movement check is ignored.
+- [x] Issue to a machine always counts loads on their way in; godown stock read from lots when needed.
+- [x] Cooker unload: positive quantity per destination, exact full unload accepted; statuses fall back to what is still moving.
+- [x] Silos lists that fail to load say so.
+- [x] Places locked in one order when an issue or unload starts.
+- [x] "Unloading to mill" adds to and subtracts from what is already leaving.
+- Left as designed: one movement does not lock a place against others (several loads may head into one silo and are counted); a place shows the status of its newest movement.
+- [ ] Not tried live: Cooker/Boiler unload and mill issue changes (no cooked or mill stock in this copy), the Silos screen clicks.

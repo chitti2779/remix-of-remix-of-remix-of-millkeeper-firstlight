@@ -271,12 +271,15 @@ export function transferQuantityProblem(input: {
   quantity: number;
   source: { name: string; quantity: number } | null;
   destination: { name: string; room: number | null } | null;
+  /** What reaches the destination after deductions and additions, when it differs from `quantity`. */
+  arriving?: number;
 }): string | null {
   const { quantity, source, destination } = input;
+  const arriving = input.arriving ?? quantity;
   if (!(quantity > 0)) return null;
   if (source && quantity > source.quantity + 0.0001)
     return `Only ${Number(source.quantity.toFixed(3))} ton is in ${source.name} to move`;
-  if (destination && destination.room != null && quantity > destination.room + 0.0001)
+  if (destination && destination.room != null && arriving > destination.room + 0.0001)
     return `${destination.name} has room for only ${Number(destination.room.toFixed(3))} ton`;
   return null;
 }

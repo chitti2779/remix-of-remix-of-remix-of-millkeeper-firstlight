@@ -177,42 +177,52 @@ export function useMismatchGuard() {
   const stillLoadingRef = useRef(stillLoading);
   stillLoadingRef.current = stillLoading;
 
+  const busyRef = useRef(false);
+
   const run = useCallback(
     async (check: MovementCheck, action: () => unknown) => {
       if (stillLoadingRef.current > 0) {
         toast.message(t("Still loading the stock. Try again in a moment."));
         return;
       }
-      let found: Found[] = [];
+      // One movement at a time: a second tap while the first is still being checked, asked
+      // about or saved is ignored, so nothing is sent twice.
+      if (busyRef.current) return;
+      busyRef.current = true;
       try {
-        found = await inspect(queryClient, check);
-      } catch {
-        found = [];
-      }
-      if (found.length > 0) {
-        const go = await new Promise<boolean>((resolve) => setAsk({ found, resolve }));
-        setAsk(null);
-        if (!go) return;
-      }
-      try {
-        // An action that fails throws or returns false, and shows its own error.
-        if ((await action()) === false) return;
-      } catch {
-        return;
-      }
-      for (const item of found) {
-        report({
-          data: {
-            movement: check.movement,
-            destinationId: item.id && UUID.test(item.id) ? item.id : null,
-            destinationName: item.name.slice(0, 80) || "Container",
-            kinds: item.kinds,
-            inside: wireLots(item.inside),
-            incoming: wireLots(item.incoming),
-          },
-        })
-          .then(() => queryClient.invalidateQueries({ queryKey: ["grain-mismatch-events"] }))
-          .catch((error: unknown) => console.error("Mismatch could not be recorded:", error));
+        let found: Found[] = [];
+        try {
+          found = await inspect(queryClient, check);
+        } catch {
+          found = [];
+        }
+        if (found.length > 0) {
+          const go = await new Promise<boolean>((resolve) => setAsk({ found, resolve }));
+          setAsk(null);
+          if (!go) return;
+        }
+        try {
+          // An action that fails throws or returns false, and shows its own error.
+          if ((await action()) === false) return;
+        } catch {
+          return;
+        }
+        for (const item of found) {
+          report({
+            data: {
+              movement: check.movement,
+              destinationId: item.id && UUID.test(item.id) ? item.id : null,
+              destinationName: item.name.slice(0, 80) || "Container",
+              kinds: item.kinds,
+              inside: wireLots(item.inside),
+              incoming: wireLots(item.incoming),
+            },
+          })
+            .then(() => queryClient.invalidateQueries({ queryKey: ["grain-mismatch-events"] }))
+            .catch((error: unknown) => console.error("Mismatch could not be recorded:", error));
+        }
+      } finally {
+        busyRef.current = false;
       }
     },
     [queryClient, report, t],

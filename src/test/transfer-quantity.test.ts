@@ -26,6 +26,26 @@ describe("a transfer cannot move more than the source holds or the destination h
   });
 });
 
+describe("a transfer with deductions or additions is checked against what arrives", () => {
+  const source = { name: "Paddy Silo C", quantity: 40 };
+  const silo = { name: "Paddy Silo D", room: 30 };
+
+  it("stops a move whose arriving quantity is above the destination's room", () => {
+    expect(transferQuantityProblem({ quantity: 35, source, destination: silo, arriving: 35 })).toBe(
+      "Paddy Silo D has room for only 30 ton",
+    );
+    expect(transferQuantityProblem({ quantity: 29, source, destination: silo, arriving: 31 })).toBe(
+      "Paddy Silo D has room for only 30 ton",
+    );
+  });
+
+  it("lets through a move that fits once its deductions are taken off", () => {
+    expect(
+      transferQuantityProblem({ quantity: 32, source, destination: silo, arriving: 30 }),
+    ).toBeNull();
+  });
+});
+
 describe("the optional first drying is one drying, not every drying before the route", () => {
   it("counts only the first of several dryings before a Cooker-first route", () => {
     expect(firstDryCount(["steam", "dry"], ["dry", "dry", "dry"], true)).toBe(1);
