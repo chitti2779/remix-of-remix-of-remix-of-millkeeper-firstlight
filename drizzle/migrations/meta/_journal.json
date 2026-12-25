@@ -1,41 +1,5 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1798182286697,
-      "tag": "0000_cancel_waiting_issue_and_plant_fixes",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1798183459088,
-      "tag": "0001_plant_unload_room_and_staff_checks",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1798184688244,
-      "tag": "0002_silos_room_reserved_and_atomic_moves",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1798185946398,
-      "tag": "0003_intake_room_and_own_reservation",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1798186795319,
-      "tag": "0004_godown_silos_keep_product_and_variety",
-      "breakpoints": true
-    }
-  ]
+  "entries": []
 }
