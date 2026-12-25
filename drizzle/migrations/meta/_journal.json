@@ -22,6 +22,13 @@
       "when": 1798184688244,
       "tag": "0002_silos_room_reserved_and_atomic_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798185946398,
+      "tag": "0003_intake_room_and_own_reservation",
+      "breakpoints": true
     }
   ]
 }

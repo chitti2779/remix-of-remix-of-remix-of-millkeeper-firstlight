@@ -42,10 +42,6 @@ export function getBatchStatusMeta(batch: BatchStatusInput | null | undefined): 
   }
   const intakes = all.filter((i) => !i?.cancelled_at);
 
-  if (status === "drying" || storageChoice === "drying") {
-    return { label: "Drying", tone: TONE.drying };
-  }
-
   // A truck that started unloading and has not finished.
   if (intakes.some((i) => !!i?.unload_started_at && !i?.unload_completed_at)) {
     return { label: "Unloading", tone: TONE.unloading };
@@ -56,6 +52,15 @@ export function getBatchStatusMeta(batch: BatchStatusInput | null | undefined): 
     (intakes.length === 0 && (status === "pending" || status === "unloading_pending"));
   if (awaitingUnload) {
     return { label: "Unloading Pending", tone: TONE.pending };
+  }
+
+  // Direct to Plant only says where the truck was sent, and only once it is unloaded: the
+  // paddy may be dried, steamed or boiled there, which the Plant screens show.
+  if (storageChoice === "drying" && unloadCompleted) {
+    return { label: "Sent to Plant", tone: TONE.issued };
+  }
+  if (status === "drying") {
+    return { label: "Drying", tone: TONE.drying };
   }
 
   if (status === "consumed" || status === "used" || (total > 0 && remaining <= 0)) {

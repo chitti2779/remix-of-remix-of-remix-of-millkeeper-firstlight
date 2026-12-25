@@ -5383,6 +5383,7 @@ export type Database = {
           p_place_id: string
           p_process: string
           p_qty: number
+          p_reserved?: number
           p_variety: string
         }
         Returns: undefined
@@ -5584,6 +5585,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      release_place_loading: {
+        Args: { p_place_id: string; p_qty: number }
+        Returns: undefined
+      }
       release_storage_location_lock: {
         Args: {
           p_storage_place_id: string
@@ -5718,6 +5723,10 @@ export type Database = {
           run_number: number
           started_at: string
         }[]
+      }
+      start_stored_unload: {
+        Args: { p_intake_id: string; p_lot_number?: string; p_place_id: string }
+        Returns: undefined
       }
       start_unload_batch: {
         Args: {

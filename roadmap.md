@@ -137,3 +137,14 @@ Checked by clicking in the preview on 25 Dec 2026: silo over-issue blocked, Silo
 - [x] "Unloading to mill" adds to and subtracts from what is already leaving.
 - Left as designed: one movement does not lock a place against others (several loads may head into one silo and are counted); a place shows the status of its newest movement.
 - [ ] Not tried live: Cooker/Boiler unload and mill issue changes (no cooked or mill stock in this copy), the Silos screen clicks.
+
+## Intake audit fixes (25 Dec 2026)
+
+- [x] A Direct to Plant truck no longer shows Drying in Batches: Unloading Pending, Unloading, then Sent to Plant.
+- [x] Stored Directly Start Unloading is one database step (`start_stored_unload`) that checks the room and adds the truck to what is arriving.
+- [x] Completing or cancelling an unload gives back only that truck's share of what is arriving; a Stored Directly truck that no longer fits is refused at completion.
+- [x] Each godown of a split truck gets its weighed share; the lot note covers every godown.
+- [x] Staff-only: checking places are free, next input batch name, next Issue to Unload number.
+- [x] Intake lists that fail to load say so.
+- Left as is: the issued quantity stays the weighed quantity (deductions and additions are kept as their own records); a godown silo takes a lot number but no product/variety plan.
+- [ ] Not clicked in the app: Stored Directly Start Unloading and the godown notes (database steps tried in a run that was undone).

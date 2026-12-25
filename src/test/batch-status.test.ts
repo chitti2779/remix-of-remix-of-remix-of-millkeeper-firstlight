@@ -89,4 +89,29 @@ describe("paddy batch status", () => {
       }).label,
     ).toBe("Cancelled");
   });
+
+  it("does not call a Direct to Plant truck Drying: it follows the unload, then says Sent to Plant", () => {
+    const direct = { status: "drying", storage_choice: "drying" };
+    expect(
+      getBatchStatusMeta({
+        ...direct,
+        paddy_intakes: [{ unload_started_at: null, unload_completed_at: null }],
+      }).label,
+    ).toBe("Unloading Pending");
+    expect(
+      getBatchStatusMeta({
+        ...direct,
+        paddy_intakes: [{ unload_started_at: "2026-12-25T08:00:00Z", unload_completed_at: null }],
+      }).label,
+    ).toBe("Unloading");
+    expect(
+      getBatchStatusMeta({
+        status: "in_production",
+        storage_choice: "drying",
+        remaining_qtl: 0,
+        net_quantity_qtl: 1000,
+        paddy_intakes: [done],
+      }).label,
+    ).toBe("Sent to Plant");
+  });
 });

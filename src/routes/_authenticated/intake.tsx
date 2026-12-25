@@ -117,6 +117,22 @@ type GodownPlan = {
   source: string;
 };
 
+/**
+ * The rows of a list the screen reads. A list that could not be read says so instead of
+ * looking like an empty one.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- this screen reads loosely typed rows
+function loadedRows(result: { data: any[] | null; error: unknown }): any[] {
+  if (result.error) {
+    console.error("Intake could not load a list:", result.error);
+    toast.error("Some records could not be loaded. The lists shown may be incomplete.", {
+      id: "intake-load-failed",
+    });
+    throw result.error;
+  }
+  return result.data ?? [];
+}
+
 export const Route = createFileRoute("/_authenticated/intake")({
   head: () => ({ meta: [{ title: "Paddy Intake — Rice Mill Ops" }] }),
   component: Intake,
@@ -504,11 +520,11 @@ function Intake() {
   const { data: agencies } = useQuery({
     queryKey: ["govt-agencies"],
     queryFn: async () =>
-      (await supabase.from("govt_agencies").select("*").order("name")).data ?? [],
+      loadedRows(await supabase.from("govt_agencies").select("*").order("name")),
   });
   const { data: parties } = useQuery({
     queryKey: ["parties"],
-    queryFn: async () => (await supabase.from("parties").select("*").order("name")).data ?? [],
+    queryFn: async () => loadedRows(await supabase.from("parties").select("*").order("name")),
   });
   // The full details are the only list shown: a trimmed list would make a busy place look free.
   const {
@@ -553,26 +569,26 @@ function Intake() {
   const { data: siloIssued = [] } = useQuery({
     queryKey: ["intake-silos-issued"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("paddy_issued_for_production")
           .select(
             "id, issue_name, process, issued_at, paddy_batches(id, batch_number, owner_name, owner_type, variety, paddy_intakes(lot_number)), production_runs!paddy_issued_for_production_id(paddy_used_qtl, created_at, paddy_silo_id)",
           )
           .order("issued_at", { ascending: false })
-      ).data ?? [],
+      ),
   });
   const { data: siloDryingEvents = [] } = useQuery({
     queryKey: ["intake-silos-drying-events"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("drying_events")
           .select(
             "id, qty, status, dryer_id, paddy_silo_id, unload_silo_id, dried_plant_batch_id, dried_plant_batches(batch_number), created_at, unloaded_at, process, variety, issued_group_key, process_done, rice_stage, plant_batch_id, cooked_plant_batch_id, paddy_issued_for_production_id, paddy_issued_for_production!drying_events_paddy_issued_for_production_id_fkey(issue_name, process, paddy_batches(batch_number, owner_name, owner_type, variety, paddy_intakes(lot_number)))",
           )
           .order("created_at", { ascending: false })
-      ).data ?? [],
+      ),
   });
   // A Direct to Plant truck unloads into the same places Issue to Production may load into.
   const unloadPick = usePlacePick("issue_to_production");
@@ -615,30 +631,48 @@ function Intake() {
     return godown ? resolveLot(godownLots, String(godown.id), lot) : lot;
   };
   const renderGodownLotNote = (intake: any) => {
-    const godown = intakeGodowns(intake)[0];
-    if (!godown) return null;
+    const godowns = intakeGodowns(intake);
+    if (godowns.length === 0) return null;
     const lot = (completeForm.lot_number || "").trim();
     const variety = String(intake?.paddy_batches?.variety ?? "").trim();
     const arrival = { product: "paddy" as const, lot, variety };
-    const problem = lot ? arrivalProblem(godownLots, String(godown.id), arrival) : null;
-    const differs = lotVarietyMismatch(godownLots, String(godown.id), arrival);
     return (
       <div className="grid gap-0.5 text-xs">
         <div className="text-muted-foreground">
           {t("Product")}: {t("Paddy")} · {t("Variety")}: {variety || "—"} · {t("Batch")}{" "}
           {intake?.paddy_batches?.batch_number || "—"}
         </div>
-        {problem ? (
-          <div className="font-medium text-destructive">{t(problem)}</div>
-        ) : differs ? (
-          <div className="font-medium text-warning-foreground">
-            {t(lotDiffersNote(ownerAlerts), {
-              inside: differs,
-            })}
-          </div>
-        ) : lot && !findLot(godownLots, String(godown.id), lot) ? (
-          <div className="text-muted-foreground">{t("New lot in this godown.")}</div>
-        ) : null}
+        {godowns.map((godown: any) => {
+          const id = String(godown.id);
+          const problem = lot ? arrivalProblem(godownLots, id, arrival) : null;
+          const differs = lotVarietyMismatch(godownLots, id, arrival);
+          const name = godowns.length > 1 ? `${godown.name}: ` : "";
+          if (problem) {
+            return (
+              <div key={id} className="font-medium text-destructive">
+                {name}
+                {t(problem)}
+              </div>
+            );
+          }
+          if (differs) {
+            return (
+              <div key={id} className="font-medium text-warning-foreground">
+                {name}
+                {t(lotDiffersNote(ownerAlerts), { inside: differs })}
+              </div>
+            );
+          }
+          if (lot && !findLot(godownLots, id, lot)) {
+            return (
+              <div key={id} className="text-muted-foreground">
+                {name}
+                {t("New lot in this godown.")}
+              </div>
+            );
+          }
+          return null;
+        })}
       </div>
     );
   };
@@ -674,13 +708,13 @@ function Intake() {
   const { data: recent } = useQuery({
     queryKey: ["recent-intakes"],
     queryFn: async () =>
-      (
+      loadedRows(
         await supabase
           .from("paddy_intakes")
           .select("*, paddy_batches(batch_number, owner_name, variety, storage_choice)")
           .order("created_at", { ascending: false })
           .limit(10)
-      ).data ?? [],
+      ),
   });
   const { data: savedTruckOwners = [] } = useQuery({
     queryKey: ["truck-owners"],
@@ -1150,37 +1184,6 @@ function Intake() {
     onSuccess: () => {
       toast.success(t("Unload completed and intake updated"));
       qc.invalidateQueries({ refetchType: "all" });
-      // Ensure related views reload immediately
-      try {
-        qc.invalidateQueries({ queryKey: ["pending-unloads"] });
-      } catch {
-        // A refresh or draft save that fails is not worth stopping for.
-      }
-      try {
-        qc.invalidateQueries({ queryKey: ["recent-intakes"] });
-      } catch {
-        // A refresh or draft save that fails is not worth stopping for.
-      }
-      try {
-        qc.invalidateQueries({ queryKey: ["storage-places"] });
-      } catch {
-        // A refresh or draft save that fails is not worth stopping for.
-      }
-      try {
-        qc.invalidateQueries({ queryKey: ["silos-storage-places"] });
-      } catch {
-        // A refresh or draft save that fails is not worth stopping for.
-      }
-      try {
-        qc.invalidateQueries({ queryKey: ["storage-place", selectedSiloId] });
-      } catch {
-        // A refresh or draft save that fails is not worth stopping for.
-      }
-      try {
-        qc.invalidateQueries({ queryKey: ["bag-sizes"] });
-      } catch {
-        // A refresh or draft save that fails is not worth stopping for.
-      }
       const finishedId: string | undefined = pendingComplete?.id;
       if (finishedId) {
         setUnloadDrafts(({ [finishedId]: _done, ...rest }) => rest);
@@ -1221,7 +1224,6 @@ function Intake() {
       process: string;
     }) => {
       const process = payload.process.trim().toLowerCase();
-      const startedAt = new Date().toISOString();
       const { data: intakeRecord, error: intakeRecordError } = await supabase
         .from("paddy_intakes")
         .select("gross_weight_qtl, batch_id, paddy_batches(storage_choice)")
@@ -1261,88 +1263,23 @@ function Intake() {
         return fresh.data;
       }
 
-      if (payload.locationId) {
-        const { data: location, error: locationReadError } = await supabase
-          .from("storage_places")
-          .select("quantity, capacity, loading_qty_qtl")
-          .eq("id", payload.locationId)
-          .maybeSingle();
-        if (locationReadError) throw locationReadError;
-        if (!location) throw new Error(t("Selected storage location was not found"));
-
-        const requestedQuantity = Number(intakeRecord.gross_weight_qtl ?? 0);
-        const currentQuantity = Number(location.quantity ?? 0);
-        const reservedQuantity = Number(location.loading_qty_qtl ?? 0);
-        if (
-          location.capacity != null &&
-          currentQuantity + reservedQuantity + requestedQuantity >
-            Number(location.capacity) + 0.0001
-        ) {
-          const availableCapacity = Math.max(
-            0,
-            Number(location.capacity) - currentQuantity - reservedQuantity,
-          );
-          throw new Error(
-            t("Only {availableCapacity} capacity available for this unload", { availableCapacity }),
-          );
-        }
-      }
-      const intakeUpdatePayload: any = {
-        unload_started_at: startedAt,
-      };
-      if (payload.lotNumber !== undefined)
-        intakeUpdatePayload.lot_number = payload.lotNumber.trim() || null;
-      if (payload.battiId) intakeUpdatePayload.batti_id = payload.battiId;
-      if (payload.paddySiloId) intakeUpdatePayload.paddy_silo_id = payload.paddySiloId;
-      const res = await supabase
+      // Stored Directly: the database checks the room and reserves the truck's weight in one step.
+      if (!payload.locationId) throw new Error(t("Select location"));
+      const started = await supabase.rpc("start_stored_unload", {
+        p_intake_id: payload.intakeId,
+        p_place_id: payload.locationId,
+        p_lot_number: payload.lotNumber ?? null,
+      });
+      if (started.error) throw started.error;
+      const fresh = await supabase
         .from("paddy_intakes")
-        .update(intakeUpdatePayload)
-        .eq("id", payload.intakeId)
         .select(
           "*, paddy_batches(batch_number, owner_name, owner_type, variety, process, storage_choice, status, govt_agency_id, location, id)",
-        );
-      if (res.error) throw res.error;
-      const intake = res.data?.[0] ?? null;
-      if (!intake?.batch_id) throw new Error(t("Intake batch was not found"));
-      if (requiresProcess) {
-        const { error: batchProcessError } = await supabase
-          .from("paddy_batches")
-          .update({ process })
-          .eq("id", intake.batch_id);
-        if (batchProcessError) throw batchProcessError;
-      }
-      if (payload.locationId) {
-        const { error: locationError } = await supabase
-          .from("storage_places")
-          .update({
-            activity_status: "loading",
-            loading_started_at: startedAt,
-            loading_qty_qtl: Number(intake?.gross_weight_qtl ?? 0),
-            loading_batti_id: payload.battiId || null,
-            ...(requiresProcess ? { loading_process: process } : {}),
-            loading_variety: intake?.paddy_batches?.variety || null,
-          })
-          .eq("id", payload.locationId);
-        if (locationError) throw locationError;
-      }
-      if (payload.locationId && intake?.batch_id) {
-        const placeRes = await supabase
-          .from("storage_places")
-          .select("name")
-          .eq("id", payload.locationId)
-          .maybeSingle();
-        if (placeRes.error) throw placeRes.error;
-        const locationName = placeRes.data?.name || null;
-        if (locationName) {
-          const { error: batchUpdateError } = await supabase
-            .from("paddy_batches")
-            .update({ location: locationName })
-            .eq("id", intake.batch_id);
-          if (batchUpdateError) throw batchUpdateError;
-          if (intake.paddy_batches) intake.paddy_batches.location = locationName;
-        }
-      }
-      return intake;
+        )
+        .eq("id", payload.intakeId)
+        .maybeSingle();
+      if (fresh.error) throw fresh.error;
+      return fresh.data;
     },
     onSuccess: (data, variables) => {
       toast.success(t("Unloading started"));
@@ -1360,33 +1297,6 @@ function Intake() {
           item.id === variables.intakeId ? { ...item, ...updatedData } : item,
         );
       });
-      const selectedStoragePlaceId = variables.placeIds?.length
-        ? null
-        : variables.paddySiloId || variables.locationId || updatedData.paddy_silo_id;
-      if (selectedStoragePlaceId) {
-        const storagePatch = {
-          activity_status: "loading",
-          loading_started_at: startedAt,
-          loading_qty_qtl: Number(updatedData.gross_weight_qtl ?? 0),
-          loading_batti_id: variables.battiId || updatedData.batti_id || null,
-        };
-        for (const queryKey of [
-          ["storage-places"],
-          ["silos-storage-places"],
-          ["storage-paddy-silos"],
-          ["storage-paddy-silos-issue"],
-          ["storage-places-mill"],
-        ]) {
-          qc.setQueryData(queryKey, (old: any) => {
-            if (!Array.isArray(old)) return old;
-            return old.map((place: any) =>
-              String(place.id) === String(selectedStoragePlaceId)
-                ? { ...place, ...storagePatch }
-                : place,
-            );
-          });
-        }
-      }
       setCompleteForm((cf) => ({
         ...cf,
         process: variables.process,
@@ -1748,6 +1658,13 @@ function Intake() {
         const saved: any[] = Array.isArray(intake?.unload_destinations)
           ? intake.unload_destinations
           : [];
+        const weighed = settleUnload(
+          saved.map((entry: any) => ({
+            id: String(entry.place_id),
+            quantity: Number(entry.quantity || 0),
+          })),
+          physical,
+        );
         // Saved by the database together with the completion, so a failure leaves none behind.
         const plans: GodownPlan[] = godowns.map((godown: any) => {
           const planned = saved.find((entry: any) => String(entry.place_id) === String(godown.id));
@@ -1756,7 +1673,10 @@ function Intake() {
             lot_number: lot,
             product: "paddy",
             variety,
-            quantity: godowns.length === 1 ? physical : Number(planned?.quantity ?? physical),
+            // Its share of the weighed quantity, not what was reserved from the gross weight.
+            quantity: planned
+              ? (weighed.find((share) => share.id === String(godown.id))?.quantity ?? physical)
+              : physical,
             source: "Truck intake",
           };
         });
