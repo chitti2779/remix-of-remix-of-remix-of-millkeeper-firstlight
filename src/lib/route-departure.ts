@@ -63,3 +63,18 @@ export function routeAlertBody(input: {
   if (full.length <= ROUTE_ALERT_BODY_MAX) return full;
   return head.length <= ROUTE_ALERT_BODY_MAX ? head : `${head.slice(0, ROUTE_ALERT_BODY_MAX - 1)}…`;
 }
+
+const MACHINE_STEP: Record<string, ProcessStep> = { dryer: "dry", boiler: "boil", cooker: "steam" };
+
+/** One batch being unloaded and the kinds of place it is going into ("cooker", "paddy_silo", ...). */
+export type UnloadRouteMove<T> = { source: T; kinds: Array<string | null | undefined> };
+
+/**
+ * The batches an unload sends straight into the machine that does `step`. Grain unloaded
+ * into a silo or godown takes no step, so it is checked when it is next issued instead.
+ */
+export function unloadRouteSources<T>(moves: UnloadRouteMove<T>[], step: ProcessStep): T[] {
+  return moves
+    .filter((move) => move.kinds.some((kind) => MACHINE_STEP[String(kind ?? "")] === step))
+    .map((move) => move.source);
+}

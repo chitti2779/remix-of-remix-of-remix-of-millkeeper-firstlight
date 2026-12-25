@@ -44,6 +44,7 @@ import {
 } from "@/lib/storage-moves";
 import { useRiceLotRecords } from "@/lib/use-rice-lots";
 import { lotsFromInventory, useMismatchGuard } from "@/components/grain-mismatch-guard";
+import { useUnloadRouteGuard } from "@/components/unload-route-guard";
 import { machineLots as lotsInMachine } from "@/lib/machine-lots";
 import {
   useGodownArrivals,
@@ -2420,6 +2421,28 @@ export function CookerWorkflow({
       setIsStartingUnload(false);
     }
   };
+  // A heads-up when the load is unloaded straight into a machine that is not the next step
+  // of the planned route, or after a step that ran outside its planned time. Never a block.
+  const unloadRouteGuard = useUnloadRouteGuard(
+    unloadOperation
+      ? [
+          {
+            source: { batchId: String(unloadOperation.id), process: unloadMetadata.process },
+            kinds: [
+              ...allocations
+                .filter((allocation) => Number(allocation.quantity) > 0)
+                .map((allocation) => allocation.destination_silo_id),
+              allocations.length === 0 ? destinationId : "",
+            ]
+              .filter(Boolean)
+              .map(
+                (id) =>
+                  (destinations as any[]).find((item) => String(item.id) === String(id))?.type,
+              ),
+          },
+        ]
+      : [],
+  );
   const startUnloadChecked = () => {
     const targetIds = Array.from(
       new Set(
@@ -2437,46 +2460,49 @@ export function CookerWorkflow({
       toast.error(godownProblem);
       return;
     }
-    return mismatchGuard.run(
-      godownArrivals.guard(
-        {
-          movement: equipment === "boiler" ? "Boiler unload" : "Cooker unload",
-          incoming: [
-            {
-              variety: unloadMetadata.variety,
-              process: unloadMetadata.process,
-              batchId: unloadOperation?.id ?? null,
-            },
-          ],
-          destinations: targetIds.map((id) => {
-            const place: any = destinations.find((item: any) => String(item.id) === String(id));
-            const holdsGrain = Number(place?.quantity || 0) > 0;
-            return {
-              id,
-              name: String(place?.name || "Destination"),
-              inside: !holdsGrain
-                ? []
-                : ["cooker", "boiler"].includes(String(place?.type))
-                  ? machineLots(id)
-                  : lotsFromInventory(siloEntries(String(id))),
-            };
-          }),
+    return unloadRouteGuard.run((routeDone) =>
+      mismatchGuard.run(
+        godownArrivals.guard(
+          {
+            movement: equipment === "boiler" ? "Boiler unload" : "Cooker unload",
+            incoming: [
+              {
+                variety: unloadMetadata.variety,
+                process: unloadMetadata.process,
+                batchId: unloadOperation?.id ?? null,
+              },
+            ],
+            destinations: targetIds.map((id) => {
+              const place: any = destinations.find((item: any) => String(item.id) === String(id));
+              const holdsGrain = Number(place?.quantity || 0) > 0;
+              return {
+                id,
+                name: String(place?.name || "Destination"),
+                inside: !holdsGrain
+                  ? []
+                  : ["cooker", "boiler"].includes(String(place?.type))
+                    ? machineLots(id)
+                    : lotsFromInventory(siloEntries(String(id))),
+              };
+            }),
+          },
+          godownEntries,
+        ),
+        async () => {
+          const started = await startUnload(
+            godownArrivals.plans(
+              godownEntries,
+              equipment === "boiler" ? "Boiler unload" : "Cooker unload",
+            ),
+          );
+          if (started) {
+            godownArrivals.refresh();
+            godownArrivals.clear();
+            routeDone();
+          }
+          return started;
         },
-        godownEntries,
       ),
-      async () => {
-        const started = await startUnload(
-          godownArrivals.plans(
-            godownEntries,
-            equipment === "boiler" ? "Boiler unload" : "Cooker unload",
-          ),
-        );
-        if (started) {
-          godownArrivals.refresh();
-          godownArrivals.clear();
-        }
-        return started;
-      },
     );
   };
   const completeUnload = async (operationId = unloadOperation?.id) => {
@@ -4801,6 +4827,7 @@ export function CookerWorkflow({
                               continue after confirming.
                             </div>
                           )}
+                          {unloadRouteGuard.notice}
                           {!unloadHasMatch && unloadDestinationTotal > unloadSourceTotal && (
                             <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                               {w("Destination total cannot exceed the current Cooker quantity.")}
@@ -4908,6 +4935,7 @@ export function CookerWorkflow({
           </>
         )}
         {mismatchGuard.dialog}
+        {unloadRouteGuard.dialog}
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent>
             <DialogHeader>

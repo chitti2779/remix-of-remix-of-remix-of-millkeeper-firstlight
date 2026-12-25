@@ -359,6 +359,12 @@ export function SiloCard({
     </>
   ) : singleRoute ? (
     <div>{singleRoute}</div>
+  ) : processDoneRows.length === 0 &&
+    doneKnown &&
+    heldEntries.length > 0 &&
+    heldEntries.every((entry) => entry.historyBatchId) ? (
+    // Batches with nothing done yet say so, the same word their details show.
+    <div>{t("Fresh")}</div>
   ) : (
     processDoneRows.map((row) => <div key={row}>{row}</div>)
   );
@@ -709,7 +715,7 @@ export function SiloCard({
             </div>
           </div>
           <div>
-            <div className="text-[10px] font-semibold text-muted-foreground">{t("Available")}</div>
+            <div className="text-[10px] font-semibold text-muted-foreground">{t("Space left")}</div>
             <div className="leading-snug">{formatTonValue(available)}</div>
           </div>
           <div>
@@ -823,7 +829,7 @@ export function SiloCard({
               </div>
             </div>
             <div className="grid gap-0.5">
-              <div className="text-[10px] font-bold text-muted-foreground">{t("Available")}</div>
+              <div className="text-[10px] font-bold text-muted-foreground">{t("Space left")}</div>
               <div className="leading-snug font-normal">{formatTonValue(available)}</div>
             </div>
             <div className="grid gap-0.5">

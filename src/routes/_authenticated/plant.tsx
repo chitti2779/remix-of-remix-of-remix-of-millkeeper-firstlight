@@ -62,6 +62,7 @@ import { CookerWorkflow } from "@/components/cooker-workflow";
 import { plantBatchesInDryer } from "@/lib/dryer-assignments";
 import { IssueToDryerPanel } from "@/components/issue-to-dryer-panel";
 import { lotsFromInventory, useMismatchGuard } from "@/components/grain-mismatch-guard";
+import { useUnloadRouteGuard } from "@/components/unload-route-guard";
 import {
   useGodownArrivals,
   type GodownArrivalEntry,
@@ -4602,6 +4603,22 @@ function PlantPage() {
     return Array.from(currentDriedBatchesByDryerId.values());
   }, [currentDriedBatchesByDryerId]);
 
+  // A heads-up when a dryer is unloaded straight into a machine that is not the next step of
+  // the planned route, or after a step that ran outside its planned time. Never a block.
+  const unloadRouteGuard = useUnloadRouteGuard(
+    uniqueDriedBatches.flatMap((batch: any) => {
+      const kinds = (unloadTargets[batch.driedBatchId] ?? []).map(
+        (targetId) =>
+          allUnloadDestinations.find((dest: any) => String(dest.id) === String(targetId))?.type,
+      );
+      const processes: unknown[] = batch.process ? [batch.process] : (batch.uniqueProcesses ?? []);
+      return processes.map((process) => ({
+        source: { batchId: String(batch.driedBatchId), process },
+        kinds,
+      }));
+    }),
+  );
+
   const dryRunCountsBySource = useMemo(() => {
     const counts = new Map<string, number>();
     (dryingEvents ?? []).forEach((event: any) => {
@@ -6088,7 +6105,7 @@ function PlantPage() {
                                   </span>
                                   <span className="text-muted-foreground">
                                     {availableCapacity !== undefined
-                                      ? `Available ${ton(availableCapacity)}`
+                                      ? `${t("Space left")} ${ton(availableCapacity)}`
                                       : "—"}
                                   </span>
                                 </div>
@@ -6126,6 +6143,8 @@ function PlantPage() {
                             </div>
                           </div>
                         )}
+
+                        {unloadRouteGuard.notice}
 
                         {unloadHasMatch && unloadSourceTotal > 0 && (
                           <Button
@@ -6248,81 +6267,87 @@ function PlantPage() {
                                   ),
                                 ),
                               );
-                              void mismatchGuard.run(
-                                godownArrivals.guard(
-                                  {
-                                    movement: "Dryer unload",
-                                    incoming: batchesToStart.map((item) => {
-                                      const dried: any = driedPlantBatches.find(
-                                        (row: any) => String(row.id) === String(item.driedBatchId),
-                                      );
-                                      const details: any = getDriedBatchDetails(item.driedBatchId);
-                                      return {
-                                        variety:
-                                          dried?.variety || details?.sourceDetails?.[0]?.variety,
-                                        process:
-                                          dried?.process || details?.sourceDetails?.[0]?.process,
-                                        batchId: item.driedBatchId,
-                                      };
-                                    }),
-                                    destinations: unloadTargetIds.map((targetId) => {
-                                      const place: any = allUnloadDestinations.find(
-                                        (dest: any) => String(dest.id) === targetId,
-                                      );
-                                      return {
-                                        id: targetId,
-                                        name: String(place?.name || "Destination"),
-                                        inside:
-                                          Number(place?.quantity || 0) > 0
-                                            ? lotsFromInventory(
-                                                // Read by the kind of place, so a rice silo or godown is compared with what it really holds.
-                                                placeEntries(place, {
-                                                  ...riceLotRecords,
-                                                  issued: issued ?? [],
-                                                  dryingEvents: dryingEvents ?? [],
-                                                }),
-                                              )
-                                            : [],
-                                      };
-                                    }),
-                                  },
-                                  godownEntries,
-                                ),
-                                () =>
-                                  startUnloadBatch
-                                    .mutateAsync({
-                                      batches: batchesToStart,
-                                      godownPlans: godownArrivals.plans(
-                                        godownEntries,
-                                        "Dryer unload",
-                                      ),
-                                    })
-                                    .then(() => {
-                                      godownArrivals.refresh();
-                                      godownArrivals.clear();
-                                      // Clear the selection UI
-                                      setSelectedUnloadDryerIds([]);
-                                      setUnloadDryerQuantities({});
-                                      setUnloadTargets({});
-                                      setUnloadTargetQuantities({});
-                                      setUnloadLotNumbers({});
-                                      setUnloadGodownDestinations({});
-                                      setUnloadGodownLotInput({});
-                                      setUnloadGodownQtyInput({});
-                                      setUnloadErrors({});
-                                      setUnloadSubTab("active-batches");
-
-                                      toast.success(
-                                        t(
-                                          "Unload batch created. Review and click TRANSFER COMPLETE to finalize.",
+                              void unloadRouteGuard.run((routeDone) =>
+                                mismatchGuard.run(
+                                  godownArrivals.guard(
+                                    {
+                                      movement: "Dryer unload",
+                                      incoming: batchesToStart.map((item) => {
+                                        const dried: any = driedPlantBatches.find(
+                                          (row: any) =>
+                                            String(row.id) === String(item.driedBatchId),
+                                        );
+                                        const details: any = getDriedBatchDetails(
+                                          item.driedBatchId,
+                                        );
+                                        return {
+                                          variety:
+                                            dried?.variety || details?.sourceDetails?.[0]?.variety,
+                                          process:
+                                            dried?.process || details?.sourceDetails?.[0]?.process,
+                                          batchId: item.driedBatchId,
+                                        };
+                                      }),
+                                      destinations: unloadTargetIds.map((targetId) => {
+                                        const place: any = allUnloadDestinations.find(
+                                          (dest: any) => String(dest.id) === targetId,
+                                        );
+                                        return {
+                                          id: targetId,
+                                          name: String(place?.name || "Destination"),
+                                          inside:
+                                            Number(place?.quantity || 0) > 0
+                                              ? lotsFromInventory(
+                                                  // Read by the kind of place, so a rice silo or godown is compared with what it really holds.
+                                                  placeEntries(place, {
+                                                    ...riceLotRecords,
+                                                    issued: issued ?? [],
+                                                    dryingEvents: dryingEvents ?? [],
+                                                  }),
+                                                )
+                                              : [],
+                                        };
+                                      }),
+                                    },
+                                    godownEntries,
+                                  ),
+                                  () =>
+                                    startUnloadBatch
+                                      .mutateAsync({
+                                        batches: batchesToStart,
+                                        godownPlans: godownArrivals.plans(
+                                          godownEntries,
+                                          "Dryer unload",
                                         ),
-                                      );
-                                      return true;
-                                    })
-                                    .catch((err) => {
-                                      toast.error(err?.message || "Failed to start unload batch");
-                                      return false;
-                                    }),
+                                      })
+                                      .then(() => {
+                                        godownArrivals.refresh();
+                                        godownArrivals.clear();
+                                        // Clear the selection UI
+                                        setSelectedUnloadDryerIds([]);
+                                        setUnloadDryerQuantities({});
+                                        setUnloadTargets({});
+                                        setUnloadTargetQuantities({});
+                                        setUnloadLotNumbers({});
+                                        setUnloadGodownDestinations({});
+                                        setUnloadGodownLotInput({});
+                                        setUnloadGodownQtyInput({});
+                                        setUnloadErrors({});
+                                        setUnloadSubTab("active-batches");
+                                        routeDone();
+
+                                        toast.success(
+                                          t(
+                                            "Unload batch created. Review and click TRANSFER COMPLETE to finalize.",
+                                          ),
+                                        );
+                                        return true;
+                                      })
+                                      .catch((err) => {
+                                        toast.error(err?.message || "Failed to start unload batch");
+                                        return false;
+                                      }),
+                                ),
                               );
                             }}
                             disabled={
@@ -6388,6 +6413,7 @@ function PlantPage() {
         </TabsContent>
       </Tabs>
       {mismatchGuard.dialog}
+      {unloadRouteGuard.dialog}
     </div>
   );
 }

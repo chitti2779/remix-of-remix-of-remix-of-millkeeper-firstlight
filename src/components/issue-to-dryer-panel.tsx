@@ -423,6 +423,13 @@ export function IssueToDryerPanel() {
   const sourceTotal = selectedSilos.reduce((sum, item) => sum + item.quantity, 0);
   const destinationTotal = selectedDryers.reduce((sum, item) => sum + item.quantity, 0);
   const quantitiesMatch = sourceTotal > 0 && Math.abs(sourceTotal - destinationTotal) < 0.0001;
+  // A silo cannot be asked for more than it holds; the database refuses it as well.
+  const overdrawnSilos = selectedSilos.filter(
+    (item) =>
+      item.quantity >
+      Number((silos.find((silo: any) => String(silo.id) === item.id) as any)?.quantity || 0) +
+        0.0001,
+  );
   const selectedSiloInventory = selectedSilos.flatMap((selection) => {
     const currentEntries = [...siloInventory(selection.id)].sort(
       (a: any, b: any) => new Date(a.loadedAt || 0).getTime() - new Date(b.loadedAt || 0).getTime(),
@@ -1109,7 +1116,7 @@ export function IssueToDryerPanel() {
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted-foreground">{t("Available")}</div>
+                      <div className="text-xs text-muted-foreground">{t("Space left")}</div>
                       <div className="font-semibold">
                         {ton(
                           selectedSilos.reduce(
@@ -1363,6 +1370,12 @@ export function IssueToDryerPanel() {
               {quantitiesMatch ? t("Quantities match") : t("Quantities must match")}
             </div>
           </div>
+          {overdrawnSilos.length > 0 && (
+            <p className="mt-4 text-sm text-destructive" role="alert">
+              {overdrawnSilos.map((item) => item.name).join(", ")}:{" "}
+              {t("the quantity is more than the silo holds.")}
+            </p>
+          )}
           {routeNotices.length > 0 && (
             <div className="mt-4">
               <RouteNotice messages={routeNotices} />
@@ -1372,6 +1385,7 @@ export function IssueToDryerPanel() {
             className="mt-4 w-full thumb-bar"
             disabled={
               !quantitiesMatch ||
+              overdrawnSilos.length > 0 ||
               issue.isPending ||
               !eventsLoaded ||
               !issuedBatchesLoaded ||

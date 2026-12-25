@@ -409,6 +409,7 @@ export const teOperations: Record<string, string> = {
   Varieties: "రకాలు",
   Filled: "నింపబడింది",
   Available: "అందుబాటులో ఉంది",
+  "Space left": "ఖాళీ స్థలం",
   "Current batches": "ప్రస్తుత బ్యాచ్‌లు",
   "· Lot": "· లాట్",
   "Unloaded:": "అన్‌లోడ్ చేయబడింది:",

@@ -4,6 +4,7 @@ import {
   routeAlertBody,
   inputBatchIdOf,
   routeBatchIds,
+  unloadRouteSources,
   withoutMuted,
 } from "@/lib/route-departure";
 
@@ -84,5 +85,22 @@ describe("the Owner's alert when route warnings are turned off", () => {
       enabled: true,
     });
     expect((body ?? "").length).toBeLessThanOrEqual(ROUTE_ALERT_BODY_MAX);
+  });
+});
+
+describe("an unload is checked against the planned route only where it enters a machine", () => {
+  const moves = [
+    { source: "raw rice batch", kinds: ["cooker", "paddy_silo"] },
+    { source: "boiled batch", kinds: ["boiler"] },
+    { source: "stored batch", kinds: ["paddy_silo", "godown", null] },
+  ];
+
+  it("checks a batch against the step of the machine it is unloaded into", () => {
+    expect(unloadRouteSources(moves, "steam")).toEqual(["raw rice batch"]);
+    expect(unloadRouteSources(moves, "boil")).toEqual(["boiled batch"]);
+  });
+
+  it("raises nothing for grain unloaded into a silo or godown", () => {
+    expect(unloadRouteSources(moves, "dry")).toEqual([]);
   });
 });
